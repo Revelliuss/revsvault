@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Revs Vault Studio v1.0</title>
+  <title>Revs Vault Studio v1.1</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -23,7 +23,7 @@
   <header class="custom-titlebar pywebview-drag-region">
     <div class="titlebar-left pywebview-drag-region">
       <img src="app_icon.png" alt="Revs Vault" class="titlebar-icon">
-      <span class="titlebar-title">REVS VAULT <small>v1.0</small></span>
+      <span class="titlebar-title">REVS VAULT <small>v1.1</small></span>
       <span class="titlebar-mode-pill">R · E · V · S</span>
     </div>
     <div class="titlebar-center pywebview-drag-region"></div>
@@ -95,6 +95,12 @@
         </div>
 
         <div class="field-group">
+          <label class="field-label" for="setup-password-hint" data-i18n="auth.hintLabel">Şifre İpucu (Opsiyonel, maks. 120 karakter)</label>
+          <input type="text" class="text-input" id="setup-password-hint" maxlength="120" data-i18n-placeholder="auth.hintPlaceholder" placeholder="Örn: İlk bilgisayarımın adı + yıl">
+          <span class="field-hint" data-i18n="auth.hintWarning">İpucu kasa üstbilgisinde düz metin saklanır; şifrenin kendisini ASLA yazmayın.</span>
+        </div>
+
+        <div class="field-group">
           <label class="field-label" data-i18n="auth.vaultLocation">Kasa Konumu</label>
           <div class="segmented" id="setup-loc-mode">
             <button class="seg-btn active" type="button" data-loc-mode="default" data-i18n="auth.locDefault">Varsayılan Konum</button>
@@ -137,8 +143,90 @@
         <button class="btn btn-primary btn-full" id="btn-unlock-vault-submit" type="submit" data-i18n="auth.unlockSubmit">Kilidi Aç</button>
 
         <div class="auth-footer-links">
+          <button class="link-btn" id="btn-unlock-forgot" type="button" data-i18n="auth.forgotLink">Şifremi Unuttum</button>
           <button class="link-btn" id="btn-unlock-select-other" type="button" data-i18n="auth.selectOtherVault">Başka Kasa Seç</button>
           <button class="link-btn" id="btn-unlock-create-new" type="button" data-i18n="auth.createNewVaultLink">Yeni Kasa Oluştur</button>
+        </div>
+      </form>
+
+      <!-- Panel C: One-Time Emergency Recovery Setup (right after creating new vault) -->
+      <form class="auth-panel" id="auth-recovery-setup-panel" autocomplete="off" hidden>
+        <div class="recovery-key-box">
+          <small data-i18n="recSetup.keyLabel">160-BİT KURTARMA ANAHTARI</small>
+          <div class="recovery-key-code" id="setup-recovery-key-display"></div>
+        </div>
+
+        <div class="recovery-actions-row">
+          <button class="btn btn-secondary btn-sm" id="btn-setup-copy-rk" type="button" data-i18n="recSetup.copyKey">Güvenli Kopyala</button>
+          <button class="btn btn-secondary btn-sm" id="btn-setup-save-kit" type="button" data-i18n="recSetup.saveKit">Acil Durum Kartı Kaydet (HTML)</button>
+          <button class="btn btn-secondary btn-sm" id="btn-setup-save-rkey" type="button" data-i18n="recSetup.saveRkey">USB Kurtarma Dosyası Kaydet (.rkey)</button>
+        </div>
+
+        <div class="recovery-warn-note" data-i18n="recSetup.kitWarn">Acil Durum Kartını yazdırdıktan sonra HTML dosyasını bilgisayardan kalıcı olarak silin. .rkey dosyasını harici bir USB bellekte saklayın.</div>
+
+        <div class="field-group">
+          <label class="field-label" for="setup-rk-confirm-last4" data-i18n="recSetup.confirmLabel">Devam etmek için kurtarma anahtarının son 4 karakterini girin</label>
+          <input type="text" class="text-input mono" id="setup-rk-confirm-last4" maxlength="4" data-i18n-placeholder="recSetup.confirmPlaceholder" placeholder="Son 4 karakter" autocomplete="off">
+        </div>
+
+        <button class="btn btn-primary btn-full" id="btn-setup-rk-verify" type="submit" data-i18n="recSetup.verifyBtn">Doğrula ve Kasayı Aç</button>
+
+        <div class="auth-footer-links">
+          <button class="link-btn" id="btn-setup-rk-skip" type="button" data-i18n="recSetup.skipLink">Şimdilik geç (önerilmez)</button>
+        </div>
+      </form>
+
+      <!-- Panel D: Forgot Password / Recovery Reset -->
+      <form class="auth-panel" id="auth-forgot-panel" autocomplete="off" hidden>
+        <div class="hint-display-box" id="forgot-hint-box">
+          <small data-i18n="forgot.hintTitle">Kayıtlı Şifre İpucu</small>
+          <span id="forgot-hint-text"></span>
+        </div>
+
+        <div class="segmented" id="forgot-mode-group">
+          <button class="seg-btn active" type="button" data-rec-mode="recovery_key" data-i18n="forgot.tabKey">Kurtarma Anahtarı ile</button>
+          <button class="seg-btn" type="button" data-rec-mode="recovery_file" data-i18n="forgot.tabFile">.rkey Dosyası ile</button>
+        </div>
+
+        <div class="field-group" id="forgot-key-group">
+          <label class="field-label" for="forgot-rk-input" data-i18n="forgot.keyLabel">Kurtarma Anahtarı</label>
+          <input type="text" class="text-input mono" id="forgot-rk-input" data-i18n-placeholder="forgot.keyPlaceholder" placeholder="REVS-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX">
+        </div>
+
+        <div class="field-group" id="forgot-file-group" hidden>
+          <label class="field-label" for="forgot-rkey-path" data-i18n="forgot.fileLabel">Kurtarma Dosyası (.rkey)</label>
+          <div class="input-with-btn">
+            <input type="text" class="text-input mono" id="forgot-rkey-path" data-i18n-placeholder="forgot.filePlaceholder" placeholder=".rkey dosya yolunu seçin veya girin">
+            <button class="btn btn-secondary btn-sm" id="btn-forgot-browse-rkey" type="button" data-i18n="auth.browseBtn">Gözat</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="forgot-new-pw" data-i18n="forgot.newPwLabel">Yeni Ana Şifre</label>
+          <input type="password" class="text-input" id="forgot-new-pw" autocomplete="new-password" required>
+          <div class="strength-meter-wrap">
+            <div class="strength-track"><div class="strength-fill" id="forgot-strength-fill"></div></div>
+            <div class="strength-meta">
+              <span id="forgot-strength-label"></span>
+              <span id="forgot-strength-entropy"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="forgot-confirm-pw" data-i18n="forgot.confirmPwLabel">Yeni Ana Şifre (Tekrar)</label>
+          <input type="password" class="text-input" id="forgot-confirm-pw" autocomplete="new-password" required>
+        </div>
+
+        <label class="check-card" id="forgot-rotate-wrap">
+          <input type="checkbox" id="forgot-rotate-recovery">
+          <span data-i18n="forgot.rotateOpt">Sıfırlama sonrası yeni Kurtarma Anahtarı üret (eskiyi iptal et)</span>
+        </label>
+
+        <button class="btn btn-primary btn-full" id="btn-forgot-submit" type="submit" data-i18n="forgot.submitBtn">Şifreyi Sıfırla ve Kasayı Aç</button>
+
+        <div class="auth-footer-links">
+          <button class="link-btn" id="btn-forgot-back" type="button" data-i18n="auth.backToUnlock">Kilit Ekranına Dön</button>
         </div>
       </form>
     </div>
@@ -518,6 +606,48 @@
               </div>
             </div>
 
+            <!-- Emergency Recovery & Password Hint Card -->
+            <div class="settings-card settings-card-wide" id="settings-recovery-card">
+              <div class="card-top-row">
+                <div>
+                  <h3 data-i18n="recovery.cardHeading">Acil Durum Kurtarma &amp; Şifre İpucu</h3>
+                  <p class="field-hint" data-i18n="recovery.cardHint">Sunucusuz RVLT2 çoklu anahtar yuvasıyla kurtarma anahtarı, harici USB .rkey dosyası ve şifre ipucu yönetimi.</p>
+                </div>
+              </div>
+
+              <div class="recovery-status-grid" id="settings-recovery-status-grid">
+                <div class="recovery-status-item">
+                  <div class="recovery-status-top">
+                    <span class="recovery-status-label" data-i18n="recovery.statusKey">Kurtarma Anahtarı</span>
+                    <span class="pill pill-muted" id="rec-status-key-pill"></span>
+                  </div>
+                  <span class="recovery-status-value mono" id="rec-status-key-date"></span>
+                </div>
+                <div class="recovery-status-item">
+                  <div class="recovery-status-top">
+                    <span class="recovery-status-label" data-i18n="recovery.statusFile">USB Kurtarma Dosyası (.rkey)</span>
+                    <span class="pill pill-muted" id="rec-status-file-pill"></span>
+                  </div>
+                  <span class="recovery-status-value mono" id="rec-status-vault-fmt"></span>
+                </div>
+                <div class="recovery-status-item">
+                  <div class="recovery-status-top">
+                    <span class="recovery-status-label" data-i18n="recovery.statusHint">Şifre İpucu</span>
+                    <span class="pill pill-muted" id="rec-status-hint-pill"></span>
+                  </div>
+                  <span class="recovery-status-value" id="rec-status-hint-preview"></span>
+                </div>
+              </div>
+
+              <div class="header-actions">
+                <button class="btn btn-secondary btn-sm" id="btn-settings-edit-hint" type="button" data-i18n="recovery.btnEditHint">Şifre İpucunu Düzenle</button>
+                <button class="btn btn-primary btn-sm" id="btn-settings-rotate-rk" type="button" data-i18n="recovery.btnSetupRotateKey">Kurtarma Anahtarı Oluştur / Yenile</button>
+                <button class="btn btn-secondary btn-sm" id="btn-settings-create-rkey" type="button" data-i18n="recovery.btnCreateRkey">.rkey Dosyası Oluştur / Yenile</button>
+                <button class="btn btn-danger btn-sm" id="btn-settings-revoke-rk" type="button" data-i18n="recovery.btnRevokeKey" hidden>Kurtarma Anahtarını Kaldır</button>
+                <button class="btn btn-danger btn-sm" id="btn-settings-revoke-rkey" type="button" data-i18n="recovery.btnRevokeFile" hidden>.rkey Dosyasını Kaldır</button>
+              </div>
+            </div>
+
             <!-- Vault Location & Backups -->
             <div class="settings-card settings-card-wide">
               <div class="card-top-row">
@@ -728,6 +858,129 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       EDIT PASSWORD HINT MODAL
+       ====================================================================== -->
+  <div class="modal-backdrop" id="hint-modal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="hint-modal-title">
+      <div class="modal-header">
+        <h3 id="hint-modal-title" data-i18n="recovery.hintModalTitle">Şifre İpucunu Düzenle</h3>
+        <button class="modal-close-btn" id="hint-modal-close" type="button" data-i18n-aria="win.close" aria-label="Kapat">&times;</button>
+      </div>
+      <form id="hint-form" autocomplete="off">
+        <div class="modal-body">
+          <p class="field-hint" data-i18n="auth.hintWarning">İpucu kasa üstbilgisinde düz metin saklanır; şifrenin kendisini ASLA yazmayın.</p>
+          <div class="auth-banner auth-banner-error" id="hint-modal-error" hidden></div>
+          <div class="field-group">
+            <label class="field-label" for="hint-current-pw" data-i18n="masterPw.current">Mevcut Ana Şifre</label>
+            <input type="password" class="text-input" id="hint-current-pw" required>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="hint-text-input" data-i18n="auth.hintLabel">Şifre İpucu (Opsiyonel, maks. 120 karakter)</label>
+            <input type="text" class="text-input" id="hint-text-input" maxlength="120" data-i18n-placeholder="auth.hintPlaceholder" placeholder="Örn: İlk bilgisayarımın adı + yıl">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="hint-modal-cancel" type="button" data-i18n="common.cancel">Vazgeç</button>
+            <button class="btn btn-primary" id="hint-modal-submit" type="submit" data-i18n="recovery.hintModalSave">İpucunu Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MASTER PASSWORD AUTH MODAL (ROTATE / REVOKE RECOVERY)
+       ====================================================================== -->
+  <div class="modal-backdrop" id="recovery-auth-modal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="recovery-auth-title">
+      <div class="modal-header">
+        <h3 id="recovery-auth-title" data-i18n="recovery.authModalTitle">Ana Şifre Doğrulaması</h3>
+        <button class="modal-close-btn" id="recovery-auth-close" type="button" data-i18n-aria="win.close" aria-label="Kapat">&times;</button>
+      </div>
+      <form id="recovery-auth-form" autocomplete="off">
+        <div class="modal-body">
+          <p class="field-hint" id="recovery-auth-desc"></p>
+          <div class="auth-banner auth-banner-error" id="recovery-auth-error" hidden></div>
+          <div class="field-group">
+            <label class="field-label" for="recovery-auth-pw" data-i18n="masterPw.current">Mevcut Ana Şifre</label>
+            <input type="password" class="text-input" id="recovery-auth-pw" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="recovery-auth-cancel" type="button" data-i18n="common.cancel">Vazgeç</button>
+            <button class="btn btn-primary" id="recovery-auth-submit" type="submit" data-i18n="common.ok">Onayla</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       CREATE / ROTATE .rkey RECOVERY FILE MODAL
+       ====================================================================== -->
+  <div class="modal-backdrop" id="rkey-create-modal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="rkey-create-title">
+      <div class="modal-header">
+        <h3 id="rkey-create-title" data-i18n="recovery.rkeyModalTitle">Harici Kurtarma Dosyası (.rkey) Oluştur</h3>
+        <button class="modal-close-btn" id="rkey-create-close" type="button" data-i18n-aria="win.close" aria-label="Kapat">&times;</button>
+      </div>
+      <form id="rkey-create-form" autocomplete="off">
+        <div class="modal-body">
+          <p class="field-hint" data-i18n="recovery.rkeyModalDesc">Yeni bir 256-bit .rkey dosyası oluşturulur ve önceki .rkey dosyası iptal edilir. Güvenlik için bu dosyayı harici bir USB bellekte saklayın.</p>
+          <div class="auth-banner auth-banner-error" id="rkey-create-error" hidden></div>
+          <div class="field-group">
+            <label class="field-label" for="rkey-create-pw" data-i18n="masterPw.current">Mevcut Ana Şifre</label>
+            <input type="password" class="text-input" id="rkey-create-pw" required>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="rkey-create-path" data-i18n="recovery.rkeyPathLabel">Hedef .rkey Dosya Yolu (boş bırakırsanız seçim penceresi açılır)</label>
+            <div class="input-with-btn">
+              <input type="text" class="text-input mono" id="rkey-create-path" data-i18n-placeholder="recovery.rkeyPathPlaceholder" placeholder="Örn: E:\Revs_Vault_Recovery.rkey">
+              <button class="btn btn-secondary btn-sm" id="btn-rkey-create-browse" type="button" data-i18n="auth.browseBtn">Gözat</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="rkey-create-cancel" type="button" data-i18n="common.cancel">Vazgeç</button>
+            <button class="btn btn-primary" id="rkey-create-submit" type="submit" data-i18n="recovery.rkeySubmit">.rkey Oluştur ve Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       ONE-TIME RECOVERY KEY REVEAL MODAL (ROTATION / RESET)
+       ====================================================================== -->
+  <div class="modal-backdrop" id="recovery-reveal-modal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="recovery-reveal-title">
+      <div class="modal-header">
+        <h3 id="recovery-reveal-title" data-i18n="recovery.revealTitle">Yeni Kurtarma Anahtarınız Hazır</h3>
+      </div>
+      <div class="modal-body">
+        <p class="field-hint" data-i18n="recovery.revealDesc">Bu anahtar pencere kapatıldıktan sonra bir daha gösterilmez. Kopyalayın veya Acil Durum Kartı olarak kaydedip yazdırın.</p>
+        <div class="recovery-key-box">
+          <small data-i18n="recSetup.keyLabel">160-BİT KURTARMA ANAHTARI</small>
+          <div class="recovery-key-code" id="reveal-recovery-key-display"></div>
+        </div>
+        <div class="recovery-actions-row">
+          <button class="btn btn-secondary btn-sm" id="btn-reveal-copy-rk" type="button" data-i18n="recSetup.copyKey">Güvenli Kopyala</button>
+          <button class="btn btn-secondary btn-sm" id="btn-reveal-save-kit" type="button" data-i18n="recSetup.saveKit">Acil Durum Kartı Kaydet (HTML)</button>
+        </div>
+        <div class="recovery-warn-note" data-i18n="recSetup.kitWarn">Acil Durum Kartını yazdırdıktan sonra HTML dosyasını bilgisayardan kalıcı olarak silin. .rkey dosyasını harici bir USB bellekte saklayın.</div>
+      </div>
+      <div class="modal-footer">
+        <div class="modal-footer-right">
+          <button class="btn btn-primary" id="btn-reveal-close" type="button" data-i18n="recovery.revealClose">Kaydettim, Kapat</button>
+        </div>
+      </div>
     </div>
   </div>
 

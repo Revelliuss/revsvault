@@ -47,8 +47,8 @@ if not _IS_HEALTH_CHECK:
 
 APP_ID = "revs_vault_studio"
 APP_NAME = "Revs Vault Studio"
-APP_VERSION = "1.0.1"
-APP_TITLE = "Revs Vault Studio v1.0"
+APP_VERSION = "1.1.0"
+APP_TITLE = "Revs Vault Studio v1.1"
 APP_EXE_NAME = "Revs_Vault_Studio.exe"
 
 PROGRAM_DATA = os.environ.get("PROGRAMDATA", r"C:\ProgramData")
@@ -549,11 +549,13 @@ class VaultApi:
         self._kdf_override = kdf_params_override
 
         # In-memory unlocked session state (wiped on lock)
-        self._key = None          # bytearray(32)
-        self._salt = None         # bytes(16)
+        self._key = None          # bytearray(32) — DEK (RVLT2) or derived key (RVLT1)
+        self._salt = None         # bytes(16) — active password slot salt
         self._kdf_params = None   # dict
+        self._envelope = None     # dict (RVLT1 or RVLT2 envelope metadata & key_slots)
         self._payload = None      # dict
         self._unlocked_path = None
+        self._initial_setup_active = False
 
         # Auto-lock & brute-force protection state
         self._last_activity = time.monotonic()
@@ -619,12 +621,33 @@ class VaultApi:
             return p + ".rvlt"
         return p
 
+    def _sync_salt_from_envelope_locked(self):
+        if not isinstance(self._envelope, dict):
+            self._salt = None
+            return
+        if self._envelope.get("format_version") == vc.FORMAT_VERSION_V1:
+            self._salt = self._envelope.get("legacy_salt")
+            return
+        pw_slot = (self._envelope.get("key_slots") or {}).get("password") or {}
+        if pw_slot.get("salt"):
+            try:
+                import base64 as _b64
+                self._salt = _b64.b64decode(pw_slot["salt"])
+            except Exception:
+                self._salt = None
+        else:
+            self._salt = None
+
     def _lock_unlocked_state_locked(self, reason: str = "manual"):
         if self._key is not None:
             vc.zero_bytearray(self._key)
             self._key = None
         self._salt = None
         self._kdf_params = None
+        if isinstance(self._envelope, dict):
+            self._envelope.clear()
+        self._envelope = None
+        self._initial_setup_active = False
         if isinstance(self._payload, dict):
             entries = self._payload.get("entries")
             if isinstance(entries, list):
@@ -669,6 +692,36 @@ class VaultApi:
             "clipboard_clear_seconds": cfg["clipboard_clear_seconds"],
         }
 
+    def get_vault_meta(self, custom_path: str = None) -> dict:
+        """Safely inspect non-sensitive vault header metadata (format, hint, active recovery slots)."""
+        with self._lock:
+            target = self._ensure_rvlt_path(custom_path) if custom_path else self._active_vault_path()
+            if not os.path.isfile(target):
+                return {
+                    "success": True,
+                    "exists": False,
+                    "vault_path": target,
+                    "format_version": 0,
+                    "vault_id": "",
+                    "password_hint": "",
+                    "has_recovery_key": False,
+                    "has_recovery_file": False,
+                    "recovery_created_at": "",
+                }
+            try:
+                meta = vc.read_vault_meta(target)
+                meta["success"] = True
+                meta["vault_path"] = target
+                return meta
+            except vc.VaultFormatError as exc:
+                return {
+                    "success": False,
+                    "exists": True,
+                    "vault_path": target,
+                    "error_code": "corrupt_format",
+                    "error": str(exc),
+                }
+
     def get_app_state(self) -> dict:
         with self._lock:
             cfg = load_settings()
@@ -676,6 +729,7 @@ class VaultApi:
             now_mono = time.monotonic()
             retry_after = max(0, int(round(self._lockout_until - now_mono))) if self._lockout_until > now_mono else 0
             unlocked = self._key is not None and self._payload is not None
+            meta = self.get_vault_meta(vpath)
             return {
                 "success": True,
                 "unlocked": unlocked,
@@ -683,6 +737,7 @@ class VaultApi:
                 "vault_path": vpath,
                 "default_vault_path": cfg["default_vault_path"],
                 "backup_dir": vc.get_backup_dir(vpath),
+                "vault_meta": meta,
                 "settings": cfg,
                 "entry_count": len(self._payload.get("entries", [])) if unlocked else 0,
                 "failed_attempts": self._failed_attempts,
@@ -704,7 +759,13 @@ class VaultApi:
     # Vault Lifecycle: Create, Unlock, Lock, Switch, Move, Change Master Password
     # -------------------------------------------------------------------------
 
-    def create_vault(self, master_password: str, custom_path: str = None) -> dict:
+    def create_vault(
+        self,
+        master_password: str,
+        custom_path: str = None,
+        password_hint: str = "",
+        generate_recovery: bool = True,
+    ) -> dict:
         with self._lock:
             pw = str(master_password or "")
             if len(pw) < 8:
@@ -716,32 +777,53 @@ class VaultApi:
 
             self._lock_unlocked_state_locked("recreate")
             try:
-                payload, key, salt, kdf_params = vc.create_new_vault_file(
-                    target_path, pw, kdf_params=self._kdf_override
+                payload, dek, envelope, recovery_key = vc.create_vault_v2_file(
+                    target_path,
+                    pw,
+                    password_hint=password_hint,
+                    kdf_params=self._kdf_override,
+                    with_recovery_key=bool(generate_recovery),
                 )
             except Exception as exc:
                 return {"success": False, "error_code": "create_failed", "error": str(exc)}
 
-            # Store non-sensitive path pointer only if custom or explicitly set
             default_abs = os.path.abspath(DEFAULT_VAULT_PATH)
             save_path = "" if os.path.normcase(target_path) == os.path.normcase(default_abs) else target_path
             save_settings_dict({"vault_path": save_path}, sync_ecosystem=False)
 
             self._payload = payload
-            self._key = key
-            self._salt = salt
-            self._kdf_params = kdf_params
+            self._key = dek
+            self._envelope = envelope
+            self._kdf_params = envelope.get("kdf_params")
+            self._sync_salt_from_envelope_locked()
             self._unlocked_path = target_path
+            self._initial_setup_active = bool(generate_recovery)
             self._failed_attempts = 0
             self._lockout_until = 0.0
             self._last_lock_reason = ""
             self._touch()
 
-            return {
+            res = {
                 "success": True,
                 "vault_path": target_path,
                 "state": self.get_app_state(),
             }
+            if recovery_key:
+                res["recovery_key"] = recovery_key
+                res["recovery_last4"] = vc.recovery_key_last4(recovery_key)
+            return res
+
+    def finish_initial_recovery_setup(self, keep_recovery_key: bool = True) -> dict:
+        """Close the one-time initial recovery setup window. Optionally revoke key if user skipped."""
+        with self._lock:
+            if not self.is_unlocked():
+                return {"success": False, "error_code": "vault_locked"}
+            self._initial_setup_active = False
+            if not keep_recovery_key and self._envelope and self._envelope.get("has_recovery_key"):
+                self._envelope = vc.revoke_recovery_key_slot(self._envelope)
+                self._persist_locked()
+            self._touch()
+            return {"success": True, "state": self.get_app_state()}
 
     def unlock_vault(self, master_password: str, custom_path: str = None) -> dict:
         with self._lock:
@@ -764,7 +846,7 @@ class VaultApi:
                 return {"success": False, "error_code": "empty_password", "error": "Master password is required."}
 
             try:
-                payload, key, salt, kdf_params = vc.load_vault_file(target_path, pw)
+                payload, dek, envelope = vc.load_vault_any(target_path, pw)
             except vc.VaultFormatError as exc:
                 return {"success": False, "error_code": "corrupt_format", "error": str(exc)}
             except vc.VaultIntegrityError:
@@ -782,10 +864,12 @@ class VaultApi:
 
             self._lock_unlocked_state_locked("switch")
             self._payload = payload
-            self._key = key
-            self._salt = salt
-            self._kdf_params = kdf_params
+            self._key = dek
+            self._envelope = envelope
+            self._kdf_params = envelope.get("kdf_params")
+            self._sync_salt_from_envelope_locked()
             self._unlocked_path = target_path
+            self._initial_setup_active = False
             self._failed_attempts = 0
             self._lockout_until = 0.0
             self._last_lock_reason = ""
@@ -845,12 +929,11 @@ class VaultApi:
                 return {"success": False, "error_code": "target_exists", "error": "Target vault file already exists."}
 
             try:
-                vc.save_vault_file(
+                vc.save_vault_envelope_file(
                     new_path,
                     self._payload,
                     self._key,
-                    self._salt,
-                    self._kdf_params,
+                    self._envelope,
                     create_backup=False,
                 )
                 verified = vc.verify_vault_file_with_key(new_path, self._key)
@@ -888,8 +971,34 @@ class VaultApi:
                 "state": self.get_app_state(),
             }
 
+    def _verify_and_upgrade_to_v2_locked(self, current_password: str, password_override: str = None):
+        """
+        Verify current_password against active session; if RVLT1, upgrade envelope in-memory
+        to RVLT2 (with fresh 256-bit DEK and vault_id) using password_override or current_password.
+        Returns (ok_bool, error_code).
+        """
+        if not vc.verify_master_password_for_envelope(current_password, self._key, self._envelope):
+            return False, "invalid_current_password"
+        if self._envelope.get("format_version") == vc.FORMAT_VERSION_V1:
+            params = self._kdf_override or self._kdf_params
+            new_dek, new_env = vc.upgrade_v1_to_v2_envelope(
+                self._payload,
+                password_override if password_override is not None else current_password,
+                password_hint="",
+                kdf_params=params,
+            )
+            vc.zero_bytearray(self._key)
+            self._key = new_dek
+            self._envelope = new_env
+            self._kdf_params = new_env.get("kdf_params")
+            self._sync_salt_from_envelope_locked()
+        return True, ""
+
     def change_master_password(self, current_password: str, new_password: str) -> dict:
-        """Verify current master password, generate fresh 16-byte salt, and re-encrypt vault."""
+        """
+        Verify current master password, upgrade RVLT1 -> RVLT2 if needed, and re-wrap
+        the password slot with a fresh 16-byte salt while preserving active recovery slots.
+        """
         with self._lock:
             if not self.is_unlocked():
                 return {"success": False, "error_code": "vault_locked"}
@@ -898,36 +1007,336 @@ class VaultApi:
             if len(new_pw) < 8:
                 return {"success": False, "error_code": "password_too_short"}
 
-            # Verify current password against active salt + kdf_params using constant-time compare
-            check_key = vc.derive_key(cur_pw, self._salt, self._kdf_params)
-            try:
-                matches = hmac.compare_digest(bytes(check_key), bytes(self._key))
-            finally:
-                vc.zero_bytearray(check_key)
-
-            if not matches:
-                return {"success": False, "error_code": "invalid_current_password"}
+            was_v1 = self._envelope.get("format_version") == vc.FORMAT_VERSION_V1
+            ok, err_code = self._verify_and_upgrade_to_v2_locked(cur_pw, password_override=new_pw)
+            if not ok:
+                return {"success": False, "error_code": err_code}
 
             try:
-                new_key, new_salt, new_params = vc.reencrypt_vault_with_new_password(
-                    self._unlocked_path,
-                    self._payload,
-                    new_pw,
-                    kdf_params=self._kdf_override or self._kdf_params,
-                )
+                if not was_v1:
+                    params = vc.normalize_kdf_params(self._kdf_override or self._kdf_params)
+                    self._envelope["key_slots"]["password"] = vc._wrap_dek_with_password(
+                        self._key, new_pw, self._envelope["vault_id"], params
+                    )
+                    self._envelope["kdf_params"] = params
+                    self._kdf_params = params
+                    self._sync_salt_from_envelope_locked()
+                self._persist_locked()
             except Exception as exc:
                 return {"success": False, "error_code": "reencrypt_failed", "error": str(exc)}
 
-            vc.zero_bytearray(self._key)
-            self._key = new_key
-            self._salt = new_salt
-            self._kdf_params = new_params
             self._touch()
-            return {"success": True}
+            return {"success": True, "state": self.get_app_state()}
+
+    # -------------------------------------------------------------------------
+    # Recovery Key, .rkey File, Password Hint & Emergency Kit (RVLT2)
+    # -------------------------------------------------------------------------
+
+    def update_password_hint(self, current_password: str, new_hint: str) -> dict:
+        with self._lock:
+            if not self.is_unlocked():
+                return {"success": False, "error_code": "vault_locked"}
+            ok, err_code = self._verify_and_upgrade_to_v2_locked(str(current_password or ""))
+            if not ok:
+                return {"success": False, "error_code": err_code}
+            self._envelope["password_hint"] = vc.sanitize_hint(new_hint)
+            self._persist_locked()
+            self._touch()
+            return {
+                "success": True,
+                "password_hint": self._envelope["password_hint"],
+                "state": self.get_app_state(),
+            }
+
+    def setup_or_rotate_recovery_key(self, current_password: str) -> dict:
+        """Create or rotate 160-bit recovery key slot (invalidates any previous recovery key)."""
+        with self._lock:
+            if not self.is_unlocked():
+                return {"success": False, "error_code": "vault_locked"}
+            ok, err_code = self._verify_and_upgrade_to_v2_locked(str(current_password or ""))
+            if not ok:
+                return {"success": False, "error_code": err_code}
+            try:
+                rk, updated_env = vc.attach_recovery_key_slot(
+                    self._envelope, self._key, kdf_params=self._kdf_override or self._kdf_params
+                )
+                self._envelope = updated_env
+                self._persist_locked()
+            except Exception as exc:
+                return {"success": False, "error_code": "recovery_setup_failed", "error": str(exc)}
+            self._touch()
+            return {
+                "success": True,
+                "recovery_key": rk,
+                "recovery_last4": vc.recovery_key_last4(rk),
+                "state": self.get_app_state(),
+            }
+
+    def _ensure_rkey_path(self, raw_path: str) -> str:
+        p = os.path.abspath(str(raw_path or "").strip())
+        if os.path.isdir(p):
+            return os.path.join(p, "Revs_Vault_Recovery.rkey")
+        _, ext = os.path.splitext(p)
+        if ext.lower() != ".rkey":
+            return p + ".rkey"
+        return p
+
+    def create_or_rotate_recovery_file(self, current_password: str = None, target_path: str = None) -> dict:
+        """
+        Create or rotate external .rkey (RVKEY1) recovery file.
+        Requires current_password unless inside the one-time initial vault creation wizard.
+        """
+        with self._lock:
+            if not self.is_unlocked():
+                return {"success": False, "error_code": "vault_locked"}
+
+            if not self._initial_setup_active:
+                ok, err_code = self._verify_and_upgrade_to_v2_locked(str(current_password or ""))
+                if not ok:
+                    return {"success": False, "error_code": err_code}
+
+            out_path = str(target_path or "").strip()
+            if not out_path:
+                pick = self.pick_rkey_file_save("Revs_Vault_Recovery.rkey")
+                if not pick.get("success") or not pick.get("path"):
+                    return {"success": False, "cancelled": True}
+                out_path = pick["path"]
+            out_path = self._ensure_rkey_path(out_path)
+
+            try:
+                vault_name = os.path.basename(self._unlocked_path or "vault.rvlt")
+                rkey_bytes, updated_env = vc.attach_recovery_file_slot(
+                    self._envelope, self._key, vault_name=vault_name
+                )
+                vc.atomic_write_bytes(out_path, rkey_bytes)
+                self._envelope = updated_env
+                self._persist_locked()
+            except Exception as exc:
+                return {"success": False, "error_code": "rkey_create_failed", "error": str(exc)}
+
+            self._touch()
+            return {
+                "success": True,
+                "rkey_path": out_path,
+                "state": self.get_app_state(),
+            }
+
+    def revoke_recovery_method(self, current_password: str, method: str) -> dict:
+        """Permanently revoke recovery_key or recovery_file slot after master password check."""
+        with self._lock:
+            if not self.is_unlocked():
+                return {"success": False, "error_code": "vault_locked"}
+            if method not in ("recovery_key", "recovery_file"):
+                return {"success": False, "error_code": "unknown_method"}
+            if not vc.verify_master_password_for_envelope(str(current_password or ""), self._key, self._envelope):
+                return {"success": False, "error_code": "invalid_current_password"}
+            if self._envelope.get("format_version") != vc.FORMAT_VERSION_V2:
+                return {"success": True, "state": self.get_app_state()}
+
+            if method == "recovery_key":
+                self._envelope = vc.revoke_recovery_key_slot(self._envelope)
+            else:
+                self._envelope = vc.revoke_recovery_file_slot(self._envelope)
+            self._persist_locked()
+            self._touch()
+            return {"success": True, "method": method, "state": self.get_app_state()}
+
+    def export_emergency_kit_html(self, recovery_key: str, target_path: str = None) -> dict:
+        """Save offline printable single-page HTML Emergency Kit card."""
+        with self._lock:
+            if not self.is_unlocked():
+                return {"success": False, "error_code": "vault_locked"}
+            rk = str(recovery_key or "").strip()
+            if not rk:
+                return {"success": False, "error_code": "missing_recovery_key"}
+
+            out_path = str(target_path or "").strip()
+            if not out_path:
+                pick = self.pick_emergency_kit_save("Revs_Vault_Emergency_Kit.html")
+                if not pick.get("success") or not pick.get("path"):
+                    return {"success": False, "cancelled": True}
+                out_path = pick["path"]
+
+            out_path = os.path.abspath(out_path)
+            if not out_path.lower().endswith(".html"):
+                out_path += ".html"
+
+            cfg = load_settings()
+            vault_name = os.path.basename(self._unlocked_path or "vault.rvlt")
+            vault_id = str((self._envelope or {}).get("vault_id") or "")
+            created_at = str((self._envelope or {}).get("recovery_created_at") or vc.now_iso())
+            hint = str((self._envelope or {}).get("password_hint") or "")
+
+            html_doc = vc.render_emergency_kit_html(
+                vault_name=vault_name,
+                vault_id=vault_id,
+                created_at=created_at,
+                recovery_key=rk,
+                lang=cfg.get("effective_language", "tr"),
+                password_hint=hint,
+            )
+            try:
+                vc.atomic_write_bytes(out_path, html_doc.encode("utf-8"))
+            except Exception as exc:
+                return {"success": False, "error_code": "kit_save_failed", "error": str(exc)}
+            self._touch()
+            return {"success": True, "path": out_path}
+
+    def reset_password_with_recovery(
+        self,
+        mode: str,
+        secret_or_path: str,
+        new_password: str,
+        new_hint=None,
+        rotate_recovery: bool = False,
+        custom_vault_path: str = None,
+    ) -> dict:
+        """
+        Reset master password while vault is locked using recovery_key or .rkey file.
+        Applies brute-force escalating backoff on invalid recovery attempts.
+        Unlocks the vault directly upon success.
+        """
+        with self._lock:
+            now_mono = time.monotonic()
+            if self._lockout_until > now_mono:
+                rem = max(1, int(round(self._lockout_until - now_mono)))
+                return {
+                    "success": False,
+                    "error_code": "rate_limited",
+                    "retry_after": rem,
+                    "failed_attempts": self._failed_attempts,
+                }
+
+            target_path = self._ensure_rvlt_path(custom_vault_path) if custom_vault_path else self._active_vault_path()
+            if not os.path.isfile(target_path):
+                return {"success": False, "error_code": "vault_not_found"}
+
+            new_pw = str(new_password or "")
+            if len(new_pw) < 8:
+                return {"success": False, "error_code": "password_too_short"}
+
+            if mode not in ("recovery_key", "recovery_file"):
+                return {"success": False, "error_code": "unknown_mode"}
+
+            try:
+                payload, dek, envelope, rotated_info = vc.reset_master_password_with_recovery(
+                    vault_path=target_path,
+                    new_password=new_pw,
+                    recovery_key=secret_or_path if mode == "recovery_key" else None,
+                    rkey_path=secret_or_path if mode == "recovery_file" else None,
+                    new_hint=new_hint,
+                    rotate_recovery=bool(rotate_recovery),
+                    kdf_params=self._kdf_override,
+                )
+            except vc.VaultKeyMismatchError:
+                self._failed_attempts += 1
+                delay = min(60, 2 ** (self._failed_attempts - 1))
+                self._lockout_until = time.monotonic() + delay
+                return {
+                    "success": False,
+                    "error_code": "wrong_vault_rkey",
+                    "retry_after": delay,
+                    "failed_attempts": self._failed_attempts,
+                }
+            except vc.VaultSlotMissingError:
+                return {"success": False, "error_code": "slot_not_configured"}
+            except FileNotFoundError:
+                return {"success": False, "error_code": "rkey_not_found"}
+            except (vc.VaultIntegrityError, vc.VaultFormatError):
+                self._failed_attempts += 1
+                delay = min(60, 2 ** (self._failed_attempts - 1))
+                self._lockout_until = time.monotonic() + delay
+                return {
+                    "success": False,
+                    "error_code": "invalid_recovery",
+                    "retry_after": delay,
+                    "failed_attempts": self._failed_attempts,
+                }
+            except Exception as exc:
+                return {"success": False, "error_code": "recovery_error", "error": str(exc)}
+
+            self._lock_unlocked_state_locked("recovery_reset")
+            self._payload = payload
+            self._key = dek
+            self._envelope = envelope
+            self._kdf_params = envelope.get("kdf_params")
+            self._sync_salt_from_envelope_locked()
+            self._unlocked_path = target_path
+            self._initial_setup_active = False
+            self._failed_attempts = 0
+            self._lockout_until = 0.0
+            self._last_lock_reason = ""
+            self._touch()
+
+            res = {
+                "success": True,
+                "vault_path": target_path,
+                "state": self.get_app_state(),
+            }
+            if rotated_info.get("new_recovery_key"):
+                res["rotated_recovery_key"] = rotated_info["new_recovery_key"]
+                res["rotated_recovery_last4"] = vc.recovery_key_last4(rotated_info["new_recovery_key"])
+            return res
 
     # -------------------------------------------------------------------------
     # Native File / Folder Dialogs (PyWebView)
     # -------------------------------------------------------------------------
+
+    def pick_rkey_file_open(self) -> dict:
+        if self._window is None or webview is None:
+            return {"success": False, "cancelled": True}
+        try:
+            dialog_type = getattr(webview, "FileDialog", None)
+            open_mode = dialog_type.OPEN if dialog_type is not None else webview.OPEN_DIALOG
+            res = self._window.create_file_dialog(
+                open_mode,
+                allow_multiple=False,
+                file_types=("Revs Recovery Key (*.rkey)", "All files (*.*)"),
+            )
+            if res and len(res) > 0:
+                return {"success": True, "path": os.path.abspath(res[0])}
+            return {"success": False, "cancelled": True}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    def pick_rkey_file_save(self, suggested_name: str = "Revs_Vault_Recovery.rkey") -> dict:
+        if self._window is None or webview is None:
+            return {"success": False, "cancelled": True}
+        try:
+            dialog_type = getattr(webview, "FileDialog", None)
+            save_mode = dialog_type.SAVE if dialog_type is not None else webview.SAVE_DIALOG
+            res = self._window.create_file_dialog(
+                save_mode,
+                save_filename=suggested_name,
+                file_types=("Revs Recovery Key (*.rkey)",),
+            )
+            if res:
+                chosen = res[0] if isinstance(res, (list, tuple)) else res
+                return {"success": True, "path": self._ensure_rkey_path(str(chosen))}
+            return {"success": False, "cancelled": True}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    def pick_emergency_kit_save(self, suggested_name: str = "Revs_Vault_Emergency_Kit.html") -> dict:
+        if self._window is None or webview is None:
+            return {"success": False, "cancelled": True}
+        try:
+            dialog_type = getattr(webview, "FileDialog", None)
+            save_mode = dialog_type.SAVE if dialog_type is not None else webview.SAVE_DIALOG
+            res = self._window.create_file_dialog(
+                save_mode,
+                save_filename=suggested_name,
+                file_types=("HTML Emergency Kit (*.html)",),
+            )
+            if res:
+                chosen = res[0] if isinstance(res, (list, tuple)) else res
+                p = os.path.abspath(str(chosen))
+                if not p.lower().endswith(".html"):
+                    p += ".html"
+                return {"success": True, "path": p}
+            return {"success": False, "cancelled": True}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
 
     def pick_vault_file_open(self) -> dict:
         if self._window is None or webview is None:
@@ -980,12 +1389,11 @@ class VaultApi:
     # -------------------------------------------------------------------------
 
     def _persist_locked(self):
-        return vc.save_vault_file(
+        return vc.save_vault_envelope_file(
             self._unlocked_path,
             self._payload,
             self._key,
-            self._salt,
-            self._kdf_params,
+            self._envelope,
             create_backup=True,
         )
 
@@ -1593,17 +2001,25 @@ def compute_health_payload() -> dict:
     if not data_dir_writable:
         issues.append(f"data_dir_not_writable:{write_err}")
 
-    # Verify crypto stack (Argon2id + AES-256-GCM) with fast self-check
+    # Verify crypto stack (Argon2id + AES-256-GCM + RVLT2 Envelope) with fast self-check
     crypto_ok = False
     try:
-        test_salt = os.urandom(vc.SALT_LEN)
-        test_key = vc.derive_key("health-probe", test_salt, vc.TEST_KDF_PARAMS)
+        test_dek = bytearray(os.urandom(vc.DEK_LEN))
+        test_vid = uuid.uuid4().hex
         try:
-            blob = vc.encrypt_vault_bytes(vc.create_empty_vault_payload(), test_key, test_salt, vc.TEST_KDF_PARAMS)
-            vc.decrypt_vault_bytes_with_key(blob, test_key)
+            slot = vc._wrap_dek_with_password(test_dek, "health-probe", test_vid, vc.TEST_KDF_PARAMS)
+            env = {
+                "format_version": vc.FORMAT_VERSION_V2,
+                "vault_id": test_vid,
+                "password_hint": "",
+                "key_slots": {"password": slot},
+            }
+            blob = vc.encrypt_vault_v2_bytes(vc.create_empty_vault_payload(), test_dek, env)
+            _, dec_dek, _ = vc.decrypt_vault_any_bytes(blob, "health-probe")
+            vc.zero_bytearray(dec_dek)
             crypto_ok = True
         finally:
-            vc.zero_bytearray(test_key)
+            vc.zero_bytearray(test_dek)
     except Exception as exc:
         issues.append(f"crypto_self_test_failed:{exc}")
 

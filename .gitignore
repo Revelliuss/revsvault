@@ -20,6 +20,8 @@ _yedek_*/
 *.apk
 *.exe
 *.rvlt
+*.rkey
+*Emergency_Kit*.html
 settings.json
 config.json
 *.db
