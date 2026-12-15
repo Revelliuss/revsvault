@@ -47,7 +47,7 @@ if not _IS_HEALTH_CHECK:
 
 APP_ID = "revs_vault_studio"
 APP_NAME = "Revs Vault Studio"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 APP_TITLE = "Revs Vault Studio v1.0"
 APP_EXE_NAME = "Revs_Vault_Studio.exe"
 
@@ -1396,6 +1396,7 @@ _ALLOWED_STATIC_FILES = {
     "i18n.js": "application/javascript; charset=utf-8",
     "icon.svg": "image/svg+xml",
     "icon.png": "image/png",
+    "app_icon.png": "image/png",
 }
 
 

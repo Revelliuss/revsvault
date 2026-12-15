@@ -1,52 +1,87 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#171226"/>
-      <stop offset="55%" stop-color="#0E0A18"/>
-      <stop offset="100%" stop-color="#07050C"/>
+    <!-- Matte obsidian background matching R · E · V -->
+    <linearGradient id="revsBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1A1A1A"/>
+      <stop offset="100%" stop-color="#060606"/>
     </linearGradient>
-    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#C084FC"/>
-      <stop offset="50%" stop-color="#A855F7"/>
-      <stop offset="100%" stop-color="#7E22CE"/>
+
+    <!-- Saturated neon purple glyph gradient matching R · E · V -->
+    <linearGradient id="sFill" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#CD44FA"/>
+      <stop offset="50%" stop-color="#B438F0"/>
+      <stop offset="100%" stop-color="#8E20E4"/>
     </linearGradient>
-    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.32"/>
-      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0.16"/>
+
+    <!-- Crisp magenta-violet rim highlight matching R · E · V -->
+    <linearGradient id="sRim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#E882FF"/>
+      <stop offset="100%" stop-color="#C458FC"/>
     </linearGradient>
-    <linearGradient id="sGrad" x1="15%" y1="0%" x2="85%" y2="100%">
-      <stop offset="0%" stop-color="#E9D5FF"/>
-      <stop offset="38%" stop-color="#C084FC"/>
-      <stop offset="100%" stop-color="#9333EA"/>
-    </linearGradient>
-    <filter id="neonGlow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="7" result="blur"/>
+
+    <!-- Soft purple outer neon glow -->
+    <filter id="revsNeonGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="wideBlur"/>
+      <feColorMatrix in="wideBlur" type="matrix"
+        values="0 0 0 0 0.65
+                0 0 0 0 0.14
+                0 0 0 0 0.89
+                0 0 0 0.55 0" result="wideGlow"/>
+      <feGaussianBlur in="SourceGraphic" stdDeviation="4.5" result="tightBlur"/>
+      <feColorMatrix in="tightBlur" type="matrix"
+        values="0 0 0 0 0.73
+                0 0 0 0 0.20
+                0 0 0 0 0.96
+                0 0 0 0.45 0" result="tightGlow"/>
       <feMerge>
-        <feMergeNode in="blur"/>
+        <feMergeNode in="wideGlow"/>
+        <feMergeNode in="tightGlow"/>
         <feMergeNode in="SourceGraphic"/>
       </feMerge>
     </filter>
-    <radialGradient id="innerAura" cx="50%" cy="46%" r="48%">
-      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#A855F7" stop-opacity="0"/>
-    </radialGradient>
+
+    <!-- Diagonal stencil-split cutout matching V / R / E -->
+    <mask id="sStencilCut">
+      <rect width="256" height="256" fill="#FFFFFF"/>
+      <polygon points="137.5,112 144.8,112 118.5,144 111.2,144" fill="#000000"/>
+    </mask>
+
+    <clipPath id="squircleClip">
+      <rect x="13.5" y="13.5" width="229" height="229" rx="48.5" ry="48.5"/>
+    </clipPath>
   </defs>
 
-  <!-- Revs Studio Obsidian Squircle -->
-  <rect x="10" y="10" width="236" height="236" rx="54" ry="54" fill="url(#bgGrad)" stroke="url(#borderGrad)" stroke-width="7"/>
-  <rect x="16" y="16" width="224" height="224" rx="48" ry="48" fill="url(#innerAura)"/>
+  <!-- Squircle frame: margin=10, radius=52, subtle dark-violet 3.5px border (#802FCA) -->
+  <rect x="11.75" y="11.75" width="232.5" height="232.5" rx="50.25" ry="50.25"
+        fill="url(#revsBg)" stroke="#802FCA" stroke-width="3.5"/>
 
-  <!-- Vault Shield Frame -->
-  <path d="M128 38 L194 64 L194 128 C194 172 164 202 128 218 C92 202 62 172 62 128 L62 64 Z"
-        fill="url(#shieldGrad)" stroke="url(#borderGrad)" stroke-width="5.5" stroke-linejoin="round" opacity="0.92"/>
-
-  <!-- Geometric Linear Vault 'S' Monogram -->
-  <g filter="url(#neonGlow)">
-    <!-- Upper S Ribbon -->
-    <path d="M162 84 H108 C96 84 90 92 90 102 C90 112 97 119 110 122 L144 129"
-          fill="none" stroke="url(#sGrad)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
-    <!-- Lower S Ribbon (precision vault gap matching Revs V cut aesthetic) -->
-    <path d="M114 132 L148 139 C160 142 166 149 166 159 C166 170 158 178 146 178 H94"
-          fill="none" stroke="url(#sGrad)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Stencil-split Neon Purple 'S' (y=75..180, x=83..172) -->
+  <g clip-path="url(#squircleClip)" filter="url(#revsNeonGlow)">
+    <g mask="url(#sStencilCut)">
+      <path d="M 167.5 75
+               H 113
+               C 96.4 75 83 88.4 83 105
+               V 109
+               C 83 125.6 96.4 139 113 139
+               H 140.5
+               C 145.7 139 150 143.3 150 148.5
+               C 150 153.7 145.7 158 140.5 158
+               H 87.5
+               C 85 158 83 160 83 162.5
+               V 175.5
+               C 83 178 85 180 87.5 180
+               H 142
+               C 158.6 180 172 166.6 172 150
+               V 147
+               C 172 130.4 158.6 117 142 117
+               H 114.5
+               C 109.3 117 105 112.7 105 107.5
+               C 105 102.3 109.3 97 114.5 97
+               H 167.5
+               C 170 97 172 95 172 92.5
+               V 79.5
+               C 172 77 170 75 167.5 75 Z"
+            fill="url(#sFill)" stroke="url(#sRim)" stroke-width="1.6" stroke-linejoin="round"/>
+    </g>
   </g>
 </svg>
