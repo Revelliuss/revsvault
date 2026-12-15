@@ -17,11 +17,17 @@
     vaultPath: "",
     defaultVaultPath: "",
     backupDir: "",
+    vaultMeta: null,
     settings: {},
     activeTab: "tab-vault",
-    authMode: "create", // "create" | "unlock"
+    authMode: "create", // "create" | "unlock" | "recovery_setup" | "forgot"
     setupLocMode: "default", // "default" | "custom"
+    forgotMode: "recovery_key", // "recovery_key" | "recovery_file"
     pathModalMode: "open", // "open" | "move"
+    recoveryAuthAction: "", // "rotate_key" | "revoke_key" | "revoke_file"
+    pendingRecoveryKey: "",
+    pendingRecoveryLast4: "",
+    revealRecoveryKey: "",
     searchQuery: "",
     filterCategory: "all",
     favoritesOnly: false,
@@ -135,6 +141,7 @@
     if (state.unlocked) {
       renderEmailGroups();
       renderEntries();
+      renderRecoverySettingsCard();
       if (state.activeTab === "tab-audit") {
         loadSecurityAudit();
       }
@@ -242,17 +249,92 @@
     }
   }
 
+  function renderRecoverySettingsCard() {
+    const meta = state.vaultMeta || {};
+    const hasKey = Boolean(meta.has_recovery_key);
+    const hasFile = Boolean(meta.has_recovery_file);
+    const hint = String(meta.password_hint || "").trim();
+    const fmt = meta.format_version === 2 ? "RVLT2" : meta.format_version === 1 ? "RVLT1" : "—";
+
+    const keyPill = $("rec-status-key-pill");
+    if (keyPill) {
+      keyPill.textContent = t(hasKey ? "recovery.active" : "recovery.inactive");
+      keyPill.className = "pill " + (hasKey ? "pill-success" : "pill-muted");
+    }
+    const keyDate = $("rec-status-key-date");
+    if (keyDate) {
+      keyDate.textContent = meta.recovery_created_at
+        ? String(meta.recovery_created_at).replace("T", " ").replace("Z", " UTC")
+        : "—";
+    }
+
+    const filePill = $("rec-status-file-pill");
+    if (filePill) {
+      filePill.textContent = t(hasFile ? "recovery.active" : "recovery.inactive");
+      filePill.className = "pill " + (hasFile ? "pill-success" : "pill-muted");
+    }
+    const fmtEl = $("rec-status-vault-fmt");
+    if (fmtEl) fmtEl.textContent = fmt;
+
+    const hintPill = $("rec-status-hint-pill");
+    if (hintPill) {
+      hintPill.textContent = t(hint ? "recovery.active" : "recovery.inactive");
+      hintPill.className = "pill " + (hint ? "pill-accent" : "pill-muted");
+    }
+    const hintPrev = $("rec-status-hint-preview");
+    if (hintPrev) hintPrev.textContent = hint || "—";
+
+    const btnRevKey = $("btn-settings-revoke-rk");
+    if (btnRevKey) btnRevKey.hidden = !hasKey;
+    const btnRevFile = $("btn-settings-revoke-rkey");
+    if (btnRevFile) btnRevFile.hidden = !hasFile;
+  }
+
+  function clearPendingRecoveryDOM() {
+    state.pendingRecoveryKey = "";
+    state.pendingRecoveryLast4 = "";
+    state.revealRecoveryKey = "";
+    const d1 = $("setup-recovery-key-display");
+    if (d1) d1.textContent = "";
+    const d2 = $("reveal-recovery-key-display");
+    if (d2) d2.textContent = "";
+    const c4 = $("setup-rk-confirm-last4");
+    if (c4) c4.value = "";
+    const fk = $("forgot-rk-input");
+    if (fk) fk.value = "";
+    const fnp = $("forgot-new-pw");
+    if (fnp) fnp.value = "";
+    const fcp = $("forgot-confirm-pw");
+    if (fcp) fcp.value = "";
+  }
+
   function renderAuthView() {
-    const isCreate = state.authMode === "create";
+    const mode = state.authMode;
     const heading = $("auth-heading");
     const sub = $("auth-subtitle");
     const createPanel = $("auth-create-panel");
     const unlockPanel = $("auth-unlock-panel");
+    const recSetupPanel = $("auth-recovery-setup-panel");
+    const forgotPanel = $("auth-forgot-panel");
 
-    if (heading) heading.textContent = t(isCreate ? "auth.createTitle" : "auth.unlockTitle");
-    if (sub) sub.textContent = t(isCreate ? "auth.createSubtitle" : "auth.unlockSubtitle");
-    if (createPanel) createPanel.hidden = !isCreate;
-    if (unlockPanel) unlockPanel.hidden = isCreate;
+    if (mode === "recovery_setup") {
+      if (heading) heading.textContent = t("recSetup.title");
+      if (sub) sub.textContent = t("recSetup.subtitle");
+    } else if (mode === "forgot") {
+      if (heading) heading.textContent = t("forgot.title");
+      if (sub) sub.textContent = t("forgot.subtitle");
+    } else if (mode === "create") {
+      if (heading) heading.textContent = t("auth.createTitle");
+      if (sub) sub.textContent = t("auth.createSubtitle");
+    } else {
+      if (heading) heading.textContent = t("auth.unlockTitle");
+      if (sub) sub.textContent = t("auth.unlockSubtitle");
+    }
+
+    if (createPanel) createPanel.hidden = mode !== "create";
+    if (unlockPanel) unlockPanel.hidden = mode !== "unlock";
+    if (recSetupPanel) recSetupPanel.hidden = mode !== "recovery_setup";
+    if (forgotPanel) forgotPanel.hidden = mode !== "forgot";
 
     const defPath = $("setup-default-path-text");
     if (defPath) defPath.textContent = state.defaultVaultPath || state.vaultPath || "";
@@ -268,6 +350,22 @@
     document.querySelectorAll("#setup-loc-mode .seg-btn").forEach(function (btn) {
       btn.classList.toggle("active", btn.getAttribute("data-loc-mode") === state.setupLocMode);
     });
+
+    // Forgot panel sub-tabs & hint display
+    if (mode === "forgot") {
+      const hintTxt = String((state.vaultMeta && state.vaultMeta.password_hint) || "").trim();
+      const hintEl = $("forgot-hint-text");
+      if (hintEl) hintEl.textContent = hintTxt || t("forgot.noHint");
+      const keyGroup = $("forgot-key-group");
+      const fileGroup = $("forgot-file-group");
+      const rotWrap = $("forgot-rotate-wrap");
+      if (keyGroup) keyGroup.hidden = state.forgotMode !== "recovery_key";
+      if (fileGroup) fileGroup.hidden = state.forgotMode !== "recovery_file";
+      if (rotWrap) rotWrap.hidden = state.forgotMode !== "recovery_key";
+      document.querySelectorAll("#forgot-mode-group .seg-btn").forEach(function (btn) {
+        btn.classList.toggle("active", btn.getAttribute("data-rec-mode") === state.forgotMode);
+      });
+    }
   }
 
   function setScreenLocked(isLocked, lockReason) {
@@ -276,13 +374,26 @@
     const shellEl = $("app-shell");
     const lockBtn = $("btn-titlebar-lock");
 
+    // If we are in the one-time initial recovery setup right after create_vault, keep auth-screen visible
+    if (!isLocked && state.authMode === "recovery_setup" && state.pendingRecoveryKey) {
+      if (authEl) authEl.hidden = false;
+      if (shellEl) shellEl.hidden = true;
+      if (lockBtn) lockBtn.hidden = true;
+      renderAuthView();
+      return;
+    }
+
     if (authEl) authEl.hidden = !isLocked;
     if (shellEl) shellEl.hidden = isLocked;
     if (lockBtn) lockBtn.hidden = isLocked;
 
     if (isLocked) {
-      // Clear any sensitive inputs immediately on lock
-      const pwFields = ["unlock-master-pw", "setup-master-pw", "setup-confirm-pw", "entry-password", "entry-totp", "mpw-current", "mpw-new", "mpw-confirm"];
+      clearPendingRecoveryDOM();
+      const pwFields = [
+        "unlock-master-pw", "setup-master-pw", "setup-confirm-pw", "setup-password-hint",
+        "entry-password", "entry-totp", "mpw-current", "mpw-new", "mpw-confirm",
+        "hint-current-pw", "recovery-auth-pw", "rkey-create-pw",
+      ];
       pwFields.forEach(function (id) {
         const inp = $(id);
         if (inp) inp.value = "";
@@ -315,6 +426,7 @@
     } else {
       showAuthError("");
       showAuthInfo("");
+      renderRecoverySettingsCard();
       loadVaultEntries();
       if (state.activeTab === "tab-generator" && !state.lastGenerated) {
         runGenerator();
@@ -339,6 +451,7 @@
     state.vaultPath = res.vault_path || "";
     state.defaultVaultPath = res.default_vault_path || "";
     state.backupDir = res.backup_dir || "";
+    state.vaultMeta = res.vault_meta || null;
     if (res.clipboard && res.clipboard.active) {
       state.clipboardRemaining = res.clipboard.remaining || 0;
     } else {
@@ -865,13 +978,29 @@
     setTimeout(function () { $("vault-path-input").focus(); }, 30);
   }
 
+  function openRecoveryRevealModal(recoveryKey) {
+    state.revealRecoveryKey = String(recoveryKey || "");
+    const disp = $("reveal-recovery-key-display");
+    if (disp) disp.textContent = state.revealRecoveryKey;
+    $("recovery-reveal-modal").hidden = false;
+  }
+
+  function closeRecoveryRevealModal() {
+    state.revealRecoveryKey = "";
+    const disp = $("reveal-recovery-key-display");
+    if (disp) disp.textContent = "";
+    const m = $("recovery-reveal-modal");
+    if (m) m.hidden = true;
+  }
+
   function closeAllModals() {
     closeEntryModal();
     closeConfirm();
-    const mpw = $("master-pw-modal");
-    if (mpw) mpw.hidden = true;
-    const vpm = $("vault-path-modal");
-    if (vpm) vpm.hidden = true;
+    closeRecoveryRevealModal();
+    ["master-pw-modal", "vault-path-modal", "hint-modal", "recovery-auth-modal", "rkey-create-modal"].forEach(function (id) {
+      const m = $(id);
+      if (m) m.hidden = true;
+    });
   }
 
   // =========================================================================
@@ -999,15 +1128,25 @@
         return;
       }
       const customPath = state.setupLocMode === "custom" ? $("setup-custom-path-input").value.trim() : null;
+      const hintVal = ($("setup-password-hint") ? $("setup-password-hint").value : "").trim();
       const b = api();
       if (!b) return;
       const btn = $("btn-create-vault-submit");
       btn.disabled = true;
       try {
-        const res = await b.create_vault(pw, customPath || null);
+        const res = await b.create_vault(pw, customPath || null, hintVal, true);
         if (res && res.success) {
           $("setup-master-pw").value = "";
           $("setup-confirm-pw").value = "";
+          if ($("setup-password-hint")) $("setup-password-hint").value = "";
+          if (res.recovery_key) {
+            state.pendingRecoveryKey = res.recovery_key;
+            state.pendingRecoveryLast4 = (res.recovery_last4 || "").toUpperCase();
+            state.authMode = "recovery_setup";
+            const disp = $("setup-recovery-key-display");
+            if (disp) disp.textContent = state.pendingRecoveryKey;
+            if ($("setup-rk-confirm-last4")) $("setup-rk-confirm-last4").value = "";
+          }
           await refreshAppState("");
           showToast(t("toast.vaultCreated"), "success");
         } else {
@@ -1015,6 +1154,170 @@
           if (code === "vault_already_exists") showAuthError(t("auth.errVaultExists"));
           else if (code === "password_too_short") showAuthError(t("auth.errTooShort"));
           else showAuthError((res && res.error) || t("toast.errGeneric"));
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // One-Time Emergency Recovery Setup Actions
+    $("btn-setup-copy-rk").addEventListener("click", async function () {
+      const b = api();
+      if (!b || !state.pendingRecoveryKey) return;
+      const res = await b.copy_secret_text(state.pendingRecoveryKey);
+      if (res && res.success) {
+        startClipboardCountdown(res.clear_seconds || 20);
+        showToast(t("toast.copiedSecret", { sec: res.clear_seconds || 20 }), "success");
+      }
+    });
+
+    $("btn-setup-save-kit").addEventListener("click", async function () {
+      const b = api();
+      if (!b || !state.pendingRecoveryKey) return;
+      const res = await b.export_emergency_kit_html(state.pendingRecoveryKey, null);
+      if (res && res.success) {
+        showToast(t("toast.kitSaved"), "success");
+      } else if (res && !res.cancelled) {
+        showToast(t("toast.errGeneric"), "error");
+      }
+    });
+
+    $("btn-setup-save-rkey").addEventListener("click", async function () {
+      const b = api();
+      if (!b) return;
+      const res = await b.create_or_rotate_recovery_file(null, null);
+      if (res && res.success) {
+        if (res.state && res.state.vault_meta) state.vaultMeta = res.state.vault_meta;
+        showToast(t("toast.rkeySaved"), "success");
+      } else if (res && !res.cancelled) {
+        showToast(t("toast.errGeneric"), "error");
+      }
+    });
+
+    $("auth-recovery-setup-panel").addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      showAuthError("");
+      const entered = ($("setup-rk-confirm-last4").value || "").trim().toUpperCase()
+        .replace(/I/g, "1").replace(/L/g, "1").replace(/O/g, "0");
+      if (!state.pendingRecoveryLast4 || entered !== state.pendingRecoveryLast4) {
+        showAuthError(t("recSetup.errLast4"));
+        return;
+      }
+      const b = api();
+      if (!b) return;
+      await b.finish_initial_recovery_setup(true);
+      clearPendingRecoveryDOM();
+      state.authMode = "unlock";
+      await refreshAppState("");
+    });
+
+    $("btn-setup-rk-skip").addEventListener("click", function () {
+      openConfirm(t("recSetup.skipConfirmTitle"), t("recSetup.skipConfirmBody"), async function () {
+        const b = api();
+        if (!b) return;
+        await b.finish_initial_recovery_setup(false);
+        clearPendingRecoveryDOM();
+        state.authMode = "unlock";
+        await refreshAppState("");
+      });
+    });
+
+    // Lock Screen -> Forgot Password / Recovery Reset
+    $("btn-unlock-forgot").addEventListener("click", async function () {
+      showAuthError("");
+      showAuthInfo("");
+      const b = api();
+      if (b) {
+        const meta = await b.get_vault_meta(null);
+        if (meta && meta.success) state.vaultMeta = meta;
+      }
+      state.forgotMode = "recovery_key";
+      state.authMode = "forgot";
+      if ($("forgot-rk-input")) $("forgot-rk-input").value = "";
+      if ($("forgot-rkey-path")) $("forgot-rkey-path").value = "";
+      if ($("forgot-new-pw")) $("forgot-new-pw").value = "";
+      if ($("forgot-confirm-pw")) $("forgot-confirm-pw").value = "";
+      if ($("forgot-rotate-recovery")) $("forgot-rotate-recovery").checked = false;
+      updateStrengthUI("forgot-strength-fill", "forgot-strength-label", "forgot-strength-entropy", null);
+      renderAuthView();
+    });
+
+    $("btn-forgot-back").addEventListener("click", function () {
+      showAuthError("");
+      state.authMode = "unlock";
+      renderAuthView();
+    });
+
+    document.querySelectorAll("#forgot-mode-group .seg-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.forgotMode = btn.getAttribute("data-rec-mode") || "recovery_key";
+        showAuthError("");
+        renderAuthView();
+      });
+    });
+
+    $("btn-forgot-browse-rkey").addEventListener("click", async function () {
+      const b = api();
+      if (!b) return;
+      const res = await b.pick_rkey_file_open();
+      if (res && res.success && res.path) {
+        $("forgot-rkey-path").value = res.path;
+      }
+    });
+
+    $("forgot-new-pw").addEventListener("input", function () {
+      evalStrengthForInput(this.value, "forgot-strength-fill", "forgot-strength-label", "forgot-strength-entropy");
+    });
+
+    $("auth-forgot-panel").addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      showAuthError("");
+      const newPw = $("forgot-new-pw").value;
+      const newPw2 = $("forgot-confirm-pw").value;
+      if (newPw.length < 8) {
+        showAuthError(t("auth.errTooShort"));
+        return;
+      }
+      if (newPw !== newPw2) {
+        showAuthError(t("auth.errMismatch"));
+        return;
+      }
+      const mode = state.forgotMode;
+      const secretOrPath = mode === "recovery_key"
+        ? ($("forgot-rk-input").value || "").trim()
+        : ($("forgot-rkey-path").value || "").trim();
+      if (!secretOrPath) {
+        showAuthError(t("forgot.errInvalid", { sec: 1 }));
+        return;
+      }
+      const rotate = mode === "recovery_key" && Boolean($("forgot-rotate-recovery").checked);
+      const b = api();
+      if (!b) return;
+      const btn = $("btn-forgot-submit");
+      btn.disabled = true;
+      try {
+        const res = await b.reset_password_with_recovery(mode, secretOrPath, newPw, null, rotate, null);
+        if (res && res.success) {
+          clearPendingRecoveryDOM();
+          state.authMode = "unlock";
+          await refreshAppState("");
+          showToast(t("toast.recoveryResetDone"), "success");
+          if (res.rotated_recovery_key) {
+            openRecoveryRevealModal(res.rotated_recovery_key);
+          }
+        } else {
+          const code = res && res.error_code;
+          if (code === "rate_limited") {
+            showAuthError(t("auth.errRateLimited", { sec: res.retry_after || 1 }));
+          } else if (code === "wrong_vault_rkey") {
+            showAuthError(t("forgot.errWrongVault", { sec: res.retry_after || 1 }));
+          } else if (code === "slot_not_configured") {
+            showAuthError(t("forgot.errNotConfigured"));
+          } else if (code === "rkey_not_found") {
+            showAuthError(t("forgot.errFileNotFound"));
+          } else {
+            showAuthError(t("forgot.errInvalid", { sec: (res && res.retry_after) || 1 }));
+          }
         }
       } finally {
         btn.disabled = false;
@@ -1388,6 +1691,153 @@
         }
       }
     });
+
+    // Settings -> Recovery & Password Hint Actions
+    $("btn-settings-edit-hint").addEventListener("click", function () {
+      $("hint-current-pw").value = "";
+      $("hint-text-input").value = (state.vaultMeta && state.vaultMeta.password_hint) || "";
+      $("hint-modal-error").hidden = true;
+      $("hint-modal").hidden = false;
+      setTimeout(function () { $("hint-current-pw").focus(); }, 30);
+    });
+    $("hint-modal-close").addEventListener("click", function () { $("hint-modal").hidden = true; });
+    $("hint-modal-cancel").addEventListener("click", function () { $("hint-modal").hidden = true; });
+    $("hint-form").addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      const errEl = $("hint-modal-error");
+      errEl.hidden = true;
+      const b = api();
+      if (!b) return;
+      const res = await b.update_password_hint($("hint-current-pw").value, $("hint-text-input").value);
+      $("hint-current-pw").value = "";
+      if (res && res.success) {
+        $("hint-modal").hidden = true;
+        if (res.state && res.state.vault_meta) state.vaultMeta = res.state.vault_meta;
+        renderRecoverySettingsCard();
+        showToast(t("toast.hintSaved"), "success");
+      } else {
+        errEl.textContent = (res && res.error_code === "invalid_current_password")
+          ? t("masterPw.errWrongCurrent")
+          : t("toast.errGeneric");
+        errEl.hidden = false;
+      }
+    });
+
+    function openRecoveryAuthModal(action, descKey) {
+      state.recoveryAuthAction = action;
+      $("recovery-auth-desc").textContent = t(descKey);
+      $("recovery-auth-pw").value = "";
+      $("recovery-auth-error").hidden = true;
+      $("recovery-auth-modal").hidden = false;
+      setTimeout(function () { $("recovery-auth-pw").focus(); }, 30);
+    }
+    $("btn-settings-rotate-rk").addEventListener("click", function () {
+      openRecoveryAuthModal("rotate_key", "recovery.authRotateKeyDesc");
+    });
+    $("btn-settings-revoke-rk").addEventListener("click", function () {
+      openRecoveryAuthModal("revoke_key", "recovery.authRevokeKeyDesc");
+    });
+    $("btn-settings-revoke-rkey").addEventListener("click", function () {
+      openRecoveryAuthModal("revoke_file", "recovery.authRevokeFileDesc");
+    });
+    $("recovery-auth-close").addEventListener("click", function () { $("recovery-auth-modal").hidden = true; });
+    $("recovery-auth-cancel").addEventListener("click", function () { $("recovery-auth-modal").hidden = true; });
+    $("recovery-auth-form").addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      const errEl = $("recovery-auth-error");
+      errEl.hidden = true;
+      const curPw = $("recovery-auth-pw").value;
+      const b = api();
+      if (!b) return;
+      let res = null;
+      if (state.recoveryAuthAction === "rotate_key") {
+        res = await b.setup_or_rotate_recovery_key(curPw);
+      } else if (state.recoveryAuthAction === "revoke_key") {
+        res = await b.revoke_recovery_method(curPw, "recovery_key");
+      } else if (state.recoveryAuthAction === "revoke_file") {
+        res = await b.revoke_recovery_method(curPw, "recovery_file");
+      }
+      $("recovery-auth-pw").value = "";
+      if (res && res.success) {
+        $("recovery-auth-modal").hidden = true;
+        if (res.state && res.state.vault_meta) state.vaultMeta = res.state.vault_meta;
+        renderRecoverySettingsCard();
+        if (state.recoveryAuthAction === "rotate_key" && res.recovery_key) {
+          showToast(t("toast.rkGenerated"), "success");
+          openRecoveryRevealModal(res.recovery_key);
+        } else {
+          showToast(t("toast.recoveryRevoked"), "success");
+        }
+      } else {
+        errEl.textContent = (res && res.error_code === "invalid_current_password")
+          ? t("masterPw.errWrongCurrent")
+          : t("toast.errGeneric");
+        errEl.hidden = false;
+      }
+    });
+
+    // Settings -> Create / Rotate .rkey Recovery File Modal
+    $("btn-settings-create-rkey").addEventListener("click", function () {
+      $("rkey-create-pw").value = "";
+      $("rkey-create-path").value = "";
+      $("rkey-create-error").hidden = true;
+      $("rkey-create-modal").hidden = false;
+      setTimeout(function () { $("rkey-create-pw").focus(); }, 30);
+    });
+    $("rkey-create-close").addEventListener("click", function () { $("rkey-create-modal").hidden = true; });
+    $("rkey-create-cancel").addEventListener("click", function () { $("rkey-create-modal").hidden = true; });
+    $("btn-rkey-create-browse").addEventListener("click", async function () {
+      const b = api();
+      if (!b) return;
+      const res = await b.pick_rkey_file_save("Revs_Vault_Recovery.rkey");
+      if (res && res.success && res.path) {
+        $("rkey-create-path").value = res.path;
+      }
+    });
+    $("rkey-create-form").addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      const errEl = $("rkey-create-error");
+      errEl.hidden = true;
+      const curPw = $("rkey-create-pw").value;
+      const targetPath = $("rkey-create-path").value.trim() || null;
+      const b = api();
+      if (!b) return;
+      const res = await b.create_or_rotate_recovery_file(curPw, targetPath);
+      $("rkey-create-pw").value = "";
+      if (res && res.success) {
+        $("rkey-create-modal").hidden = true;
+        if (res.state && res.state.vault_meta) state.vaultMeta = res.state.vault_meta;
+        renderRecoverySettingsCard();
+        showToast(t("toast.rkeySaved"), "success");
+      } else if (res && res.cancelled) {
+        return;
+      } else {
+        errEl.textContent = (res && res.error_code === "invalid_current_password")
+          ? t("masterPw.errWrongCurrent")
+          : ((res && res.error) || t("toast.errGeneric"));
+        errEl.hidden = false;
+      }
+    });
+
+    // One-Time Recovery Reveal Modal Actions
+    $("btn-reveal-copy-rk").addEventListener("click", async function () {
+      const b = api();
+      if (!b || !state.revealRecoveryKey) return;
+      const res = await b.copy_secret_text(state.revealRecoveryKey);
+      if (res && res.success) {
+        startClipboardCountdown(res.clear_seconds || 20);
+        showToast(t("toast.copiedSecret", { sec: res.clear_seconds || 20 }), "success");
+      }
+    });
+    $("btn-reveal-save-kit").addEventListener("click", async function () {
+      const b = api();
+      if (!b || !state.revealRecoveryKey) return;
+      const res = await b.export_emergency_kit_html(state.revealRecoveryKey, null);
+      if (res && res.success) {
+        showToast(t("toast.kitSaved"), "success");
+      }
+    });
+    $("btn-reveal-close").addEventListener("click", closeRecoveryRevealModal);
 
     // Confirm Modal
     $("confirm-modal-x").addEventListener("click", closeConfirm);
