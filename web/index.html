@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="purple" data-bg-style="aurora">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Revs Vault Studio v1.0</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Frameless Window Resize Handles -->
+  <div class="win-resize-handle win-resize-r" data-resize="r"></div>
+  <div class="win-resize-handle win-resize-b" data-resize="b"></div>
+  <div class="win-resize-handle win-resize-l" data-resize="l"></div>
+  <div class="win-resize-handle win-resize-t" data-resize="t"></div>
+  <div class="win-resize-handle win-resize-br" data-resize="br"></div>
+  <div class="win-resize-handle win-resize-bl" data-resize="bl"></div>
+  <div class="win-resize-handle win-resize-tr" data-resize="tr"></div>
+  <div class="win-resize-handle win-resize-tl" data-resize="tl"></div>
+
+  <!-- Frameless Custom Titlebar -->
+  <header class="custom-titlebar pywebview-drag-region">
+    <div class="titlebar-left pywebview-drag-region">
+      <img src="icon.svg" alt="Revs Vault" class="titlebar-icon">
+      <span class="titlebar-title">REVS VAULT <small>v1.0</small></span>
+      <span class="titlebar-mode-pill">R · E · V · S</span>
+    </div>
+    <div class="titlebar-center pywebview-drag-region"></div>
+    <div class="titlebar-tools">
+      <div class="clipboard-pill" id="titlebar-clipboard-pill" hidden>
+        <span id="titlebar-clipboard-text"></span>
+        <button class="clipboard-clear-link" id="btn-clipboard-clear-now" type="button" data-i18n="titlebar.clipboardClearBtn">Temizle</button>
+      </div>
+      <button class="titlebar-lock-btn" id="btn-titlebar-lock" type="button" data-i18n-title="titlebar.lockTitle" title="Kasayı Kilitle (Ctrl+L)" hidden>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span data-i18n="titlebar.lock">Kilitle</span>
+      </button>
+    </div>
+    <div class="window-controls">
+      <button class="win-btn" id="win-btn-min" type="button" data-i18n-title="win.minimize" data-i18n-aria="win.minimize" title="Küçült" aria-label="Küçült">
+        <svg width="11" height="11" viewBox="0 0 12 12"><rect y="5" width="12" height="1.8" fill="currentColor"/></svg>
+      </button>
+      <button class="win-btn" id="win-btn-max" type="button" data-i18n-title="win.maximize" data-i18n-aria="win.maximize" title="Ekranı Kapla / Geri Yükle" aria-label="Ekranı Kapla / Geri Yükle">
+        <svg width="11" height="11" viewBox="0 0 12 12"><rect x="1.2" y="1.2" width="9.6" height="9.6" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/></svg>
+      </button>
+      <button class="win-btn win-btn-close" id="win-btn-close" type="button" data-i18n-title="win.close" data-i18n-aria="win.close" title="Kapat" aria-label="Kapat">
+        <svg width="11" height="11" viewBox="0 0 12 12"><path d="M1.6 1.6L10.4 10.4M10.4 1.6L1.6 10.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Ambient Aurora Backdrop -->
+  <div class="ambient-bg-layer" aria-hidden="true">
+    <div class="ambient-aurora-layer"></div>
+    <div class="ambient-grid-layer"></div>
+  </div>
+
+  <!-- ======================================================================
+       LOCK / FIRST-SETUP SCREEN
+       ====================================================================== -->
+  <section class="auth-screen" id="auth-screen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <img src="icon.svg" alt="Revs Vault Studio" class="auth-logo">
+        <h2 id="auth-heading" data-i18n="auth.createTitle">Yeni Şifreli Kasa Oluştur</h2>
+        <p id="auth-subtitle" data-i18n="auth.createSubtitle">Argon2id (64 MiB) ve AES-256-GCM ile yerel, çevrimdışı şifre kasası başlatın.</p>
+      </div>
+
+      <div class="auth-banner auth-banner-info" id="auth-info-banner" hidden></div>
+      <div class="auth-banner auth-banner-error" id="auth-error-banner" hidden></div>
+
+      <!-- Panel A: Create New Vault -->
+      <form class="auth-panel" id="auth-create-panel" autocomplete="off">
+        <div class="field-group">
+          <label class="field-label" for="setup-master-pw" data-i18n="auth.masterPassword">Ana Şifre</label>
+          <div class="input-with-btn">
+            <input type="password" class="text-input" id="setup-master-pw" data-i18n-placeholder="auth.masterPasswordPlaceholder" placeholder="Güçlü bir ana şifre girin (en az 8 karakter)" autocomplete="new-password" required>
+            <button class="icon-btn" id="btn-toggle-setup-pw" type="button" data-i18n-title="common.showHide" title="Göster / Gizle">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <div class="strength-meter-wrap">
+            <div class="strength-track"><div class="strength-fill" id="setup-strength-fill"></div></div>
+            <div class="strength-meta">
+              <span id="setup-strength-label"></span>
+              <span id="setup-strength-entropy"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="setup-confirm-pw" data-i18n="auth.confirmPassword">Ana Şifre (Tekrar)</label>
+          <input type="password" class="text-input" id="setup-confirm-pw" data-i18n-placeholder="auth.confirmPasswordPlaceholder" placeholder="Ana şifrenizi tekrar girin" autocomplete="new-password" required>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" data-i18n="auth.vaultLocation">Kasa Konumu</label>
+          <div class="segmented" id="setup-loc-mode">
+            <button class="seg-btn active" type="button" data-loc-mode="default" data-i18n="auth.locDefault">Varsayılan Konum</button>
+            <button class="seg-btn" type="button" data-loc-mode="custom" data-i18n="auth.locCustom">Özel Klasör / Dosya</button>
+          </div>
+          <div class="auth-path-box" id="setup-default-path-box">
+            <small data-i18n="auth.activePathLabel">Aktif Kasa</small>
+            <code id="setup-default-path-text"></code>
+          </div>
+          <div class="input-with-btn" id="setup-custom-path-row" hidden>
+            <input type="text" class="text-input mono" id="setup-custom-path-input" data-i18n-placeholder="auth.customPathPlaceholder" placeholder="Özel .rvlt dosya yolunu girin veya gözatın">
+            <button class="btn btn-secondary btn-sm" id="btn-setup-browse" type="button" data-i18n="auth.browseBtn">Gözat</button>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-full" id="btn-create-vault-submit" type="submit" data-i18n="auth.createSubmit">Kasayı Oluştur ve Aç</button>
+
+        <div class="auth-footer-links">
+          <button class="link-btn" id="btn-setup-open-existing" type="button" data-i18n="auth.openExistingLink">Mevcut .rvlt Kasası Aç</button>
+        </div>
+      </form>
+
+      <!-- Panel B: Unlock Existing Vault -->
+      <form class="auth-panel" id="auth-unlock-panel" autocomplete="off" hidden>
+        <div class="auth-path-box">
+          <small data-i18n="auth.activePathLabel">Aktif Kasa</small>
+          <code id="unlock-vault-path-text"></code>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="unlock-master-pw" data-i18n="auth.masterPassword">Ana Şifre</label>
+          <div class="input-with-btn">
+            <input type="password" class="text-input" id="unlock-master-pw" data-i18n-placeholder="auth.unlockPasswordPlaceholder" placeholder="Ana şifrenizi girin" autocomplete="current-password" required>
+            <button class="icon-btn" id="btn-toggle-unlock-pw" type="button" data-i18n-title="common.showHide" title="Göster / Gizle">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-full" id="btn-unlock-vault-submit" type="submit" data-i18n="auth.unlockSubmit">Kilidi Aç</button>
+
+        <div class="auth-footer-links">
+          <button class="link-btn" id="btn-unlock-select-other" type="button" data-i18n="auth.selectOtherVault">Başka Kasa Seç</button>
+          <button class="link-btn" id="btn-unlock-create-new" type="button" data-i18n="auth.createNewVaultLink">Yeni Kasa Oluştur</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       UNLOCKED APPLICATION SHELL
+       ====================================================================== -->
+  <div class="app-layout" id="app-shell" hidden>
+
+    <!-- Left Sidebar (244px) -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="icon.svg" alt="Revs Vault Logo" class="brand-logo">
+        <div class="brand-text">
+          <h1>REVS VAULT</h1>
+          <span data-i18n="brand.subtitle">ŞİFRELİ KASA STÜDYOSU</span>
+        </div>
+      </div>
+
+      <nav class="nav-menu" aria-label="Main Navigation">
+        <button class="nav-item active" id="nav-vault" type="button" data-tab="tab-vault">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </span>
+          <span class="nav-label" data-i18n="nav.vault">Kasa</span>
+          <span class="nav-badge" id="nav-vault-count">0</span>
+        </button>
+
+        <button class="nav-item" id="nav-generator" type="button" data-tab="tab-generator">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+          </span>
+          <span class="nav-label" data-i18n="nav.generator">Şifre Üreteci</span>
+        </button>
+
+        <button class="nav-item" id="nav-audit" type="button" data-tab="tab-audit">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          </span>
+          <span class="nav-label" data-i18n="nav.audit">Kasa Sağlığı</span>
+          <span class="nav-dot ok" id="nav-audit-dot"></span>
+        </button>
+
+        <button class="nav-item" id="nav-settings" type="button" data-tab="tab-settings">
+          <span class="nav-icon nav-gear-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </span>
+          <span class="nav-label" data-i18n="nav.settings">Ayarlar</span>
+        </button>
+      </nav>
+
+      <!-- Auto-Grouped Email Identities -->
+      <div class="sidebar-identities">
+        <div class="sidebar-identities-header">
+          <span data-i18n="sidebar.emailsHeading">E-posta Kimlikleri</span>
+        </div>
+        <div class="sidebar-email-list" id="sidebar-email-list">
+          <div class="sidebar-email-empty" data-i18n="sidebar.emailsEmpty">Henüz e-posta yok</div>
+        </div>
+      </div>
+
+      <!-- Sidebar Footer -->
+      <div class="sidebar-footer">
+        <div class="sidebar-status-box">
+          <span class="status-pulse"></span>
+          <div class="sidebar-status-text">
+            <strong data-i18n="sidebar.statusUnlocked">Kasa Açık</strong>
+            <small id="sidebar-vault-filename">vault.rvlt</small>
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-sm btn-full" id="btn-sidebar-lock" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span data-i18n="sidebar.lockBtn">Kasayı Kilitle</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <div class="content-container">
+
+        <!-- ================================================================
+             TAB 1: VAULT (#tab-vault)
+             ================================================================ -->
+        <section class="tab-panel active" id="tab-vault">
+          <div class="section-header">
+            <div>
+              <h2 data-i18n="vault.heading">Kasa</h2>
+              <p class="section-subtitle" data-i18n="vault.subtitle">Hesaplarınızı e-posta kimliğine, kategoriye veya etikete göre anında filtreleyin ve güvenle kopyalayın.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-primary" id="btn-new-entry" type="button">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span data-i18n="vault.newEntry">Yeni Kayıt</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="vault-toolbar">
+            <div class="search-box">
+              <span class="search-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </span>
+              <input type="text" class="search-input" id="vault-search-input" data-i18n-placeholder="vault.searchPlaceholder" placeholder="Servis, e-posta, kullanıcı adı, URL veya etiket ara... (Ctrl+K)">
+              <span class="search-kbd">Ctrl+K</span>
+            </div>
+
+            <div class="filter-bar" id="vault-filter-bar">
+              <button class="filter-chip active" type="button" data-filter-type="all" data-i18n="vault.filterAll">Tümü</button>
+              <button class="filter-chip" type="button" data-filter-type="favorites" data-i18n="vault.filterFavorites">Favoriler</button>
+              <button class="filter-chip" type="button" data-filter-type="cat" data-cat="email" data-i18n="cat.email">E-posta</button>
+              <button class="filter-chip" type="button" data-filter-type="cat" data-cat="gaming" data-i18n="cat.gaming">Oyun</button>
+              <button class="filter-chip" type="button" data-filter-type="cat" data-cat="work" data-i18n="cat.work">İş</button>
+              <button class="filter-chip" type="button" data-filter-type="cat" data-cat="finance" data-i18n="cat.finance">Finans</button>
+              <button class="filter-chip" type="button" data-filter-type="cat" data-cat="social" data-i18n="cat.social">Sosyal</button>
+              <button class="filter-chip" type="button" data-filter-type="cat" data-cat="developer" data-i18n="cat.developer">Geliştirici</button>
+              <button class="filter-chip" type="button" data-filter-type="cat" data-cat="other" data-i18n="cat.other">Diğer</button>
+            </div>
+
+            <div class="active-email-banner" id="active-email-banner" hidden>
+              <span id="active-email-banner-text"></span>
+              <button class="btn btn-xs btn-ghost" id="btn-clear-email-filter" type="button" data-i18n="vault.clearFilter">Filtreyi Temizle</button>
+            </div>
+          </div>
+
+          <div class="entries-grid" id="entries-grid"></div>
+        </section>
+
+        <!-- ================================================================
+             TAB 2: PASSWORD GENERATOR (#tab-generator)
+             ================================================================ -->
+        <section class="tab-panel" id="tab-generator">
+          <div class="section-header">
+            <div>
+              <h2 data-i18n="gen.heading">Şifre Üreteci</h2>
+              <p class="section-subtitle" data-i18n="gen.subtitle">Kriptografik rastgele (CSPRNG) güçlü şifreler veya akılda kalıcı kelime öbekleri üretin.</p>
+            </div>
+            <div class="segmented" id="gen-mode-group">
+              <button class="seg-btn active" type="button" data-gen-mode="password" data-i18n="gen.modePassword">Şifre Modu</button>
+              <button class="seg-btn" type="button" data-gen-mode="passphrase" data-i18n="gen.modePassphrase">Kelime Öbeği</button>
+            </div>
+          </div>
+
+          <div class="generator-card">
+            <div class="gen-output-box">
+              <div class="gen-output-text" id="gen-output-text"></div>
+              <div class="header-actions">
+                <button class="btn btn-secondary btn-sm" id="btn-gen-regenerate" type="button" data-i18n="gen.regenerateBtn">Yeniden Üret</button>
+                <button class="btn btn-primary btn-sm" id="btn-gen-copy" type="button" data-i18n="gen.copyBtn">Güvenli Kopyala</button>
+              </div>
+            </div>
+
+            <div class="strength-meter-wrap">
+              <div class="strength-track"><div class="strength-fill" id="gen-strength-fill"></div></div>
+              <div class="strength-meta">
+                <span id="gen-strength-label"></span>
+                <span id="gen-entropy-label"></span>
+              </div>
+            </div>
+
+            <!-- Password Mode Options -->
+            <div id="gen-password-options" class="field-group">
+              <label class="field-label" for="gen-length-range" data-i18n="gen.lengthLabel">Uzunluk</label>
+              <div class="range-row">
+                <input type="range" id="gen-length-range" min="8" max="64" value="20">
+                <span class="range-value-badge" id="gen-length-val">20</span>
+              </div>
+
+              <div class="gen-options-grid">
+                <label class="check-card"><input type="checkbox" id="gen-opt-upper" checked><span data-i18n="gen.optUpper">Büyük Harf (A-Z)</span></label>
+                <label class="check-card"><input type="checkbox" id="gen-opt-lower" checked><span data-i18n="gen.optLower">Küçük Harf (a-z)</span></label>
+                <label class="check-card"><input type="checkbox" id="gen-opt-digits" checked><span data-i18n="gen.optDigits">Rakamlar (0-9)</span></label>
+                <label class="check-card"><input type="checkbox" id="gen-opt-symbols" checked><span data-i18n="gen.optSymbols">Semboller (!@#$...)</span></label>
+                <label class="check-card" style="grid-column:1 / -1;"><input type="checkbox" id="gen-opt-ambiguous"><span data-i18n="gen.optExcludeAmbiguous">Benzer Karakterleri Hariç Tut (0, O, 1, l, I)</span></label>
+              </div>
+            </div>
+
+            <!-- Passphrase Mode Options -->
+            <div id="gen-passphrase-options" class="field-group" hidden>
+              <label class="field-label" for="gen-words-range" data-i18n="gen.wordCountLabel">Kelime Sayısı</label>
+              <div class="range-row">
+                <input type="range" id="gen-words-range" min="3" max="8" value="5">
+                <span class="range-value-badge" id="gen-words-val">5</span>
+              </div>
+
+              <div class="modal-grid-2">
+                <div class="field-group">
+                  <label class="field-label" for="gen-sep-select" data-i18n="gen.separatorLabel">Ayırıcı</label>
+                  <select class="select-input" id="gen-sep-select">
+                    <option value="-" data-i18n="gen.sepDash">Tire (-)</option>
+                    <option value="_" data-i18n="gen.sepUnderscore">Alt Çizgi (_)</option>
+                    <option value="." data-i18n="gen.sepDot">Nokta (.)</option>
+                    <option value=" " data-i18n="gen.sepSpace">Boşluk</option>
+                  </select>
+                </div>
+                <div class="field-group" style="justify-content:flex-end;">
+                  <label class="check-card"><input type="checkbox" id="gen-opt-cap" checked><span data-i18n="gen.optCapitalize">Baş Harfleri Büyüt</span></label>
+                </div>
+              </div>
+              <label class="check-card"><input type="checkbox" id="gen-opt-num" checked><span data-i18n="gen.optIncludeNumber">Rastgele Sayı Ekle</span></label>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             TAB 3: SECURITY AUDIT (#tab-audit)
+             ================================================================ -->
+        <section class="tab-panel" id="tab-audit">
+          <div class="section-header">
+            <div>
+              <h2 data-i18n="audit.heading">Kasa Sağlığı</h2>
+              <p class="section-subtitle" data-i18n="audit.subtitle">Tekrarlanan şifreleri, zayıf parolaları ve 2FA kapsamını tek bakışta denetleyin.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-secondary" id="btn-audit-refresh" type="button" data-i18n="audit.refreshBtn">Denetimi Yenile</button>
+            </div>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <div class="metric-icon metric-icon-purple">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </div>
+              <div class="metric-body">
+                <span class="metric-label" data-i18n="audit.metricScore">Güvenlik Puanı</span>
+                <strong class="metric-value" id="audit-score-val">100</strong>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-icon metric-icon-amber">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </div>
+              <div class="metric-body">
+                <span class="metric-label" data-i18n="audit.metricReused">Tekrarlanan Şifre</span>
+                <strong class="metric-value" id="audit-reused-val">0</strong>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-icon metric-icon-danger">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              </div>
+              <div class="metric-body">
+                <span class="metric-label" data-i18n="audit.metricWeak">Zayıf Şifre</span>
+                <strong class="metric-value" id="audit-weak-val">0</strong>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-icon metric-icon-green">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              </div>
+              <div class="metric-body">
+                <span class="metric-label" data-i18n="audit.metricTotp">2FA Korumalı</span>
+                <strong class="metric-value" id="audit-totp-val">0 / 0</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="audit-sections">
+            <div class="audit-panel">
+              <h3 data-i18n="audit.reusedHeading">Tekrarlanan Şifreler</h3>
+              <div class="audit-list" id="audit-reused-list"></div>
+            </div>
+            <div class="audit-panel">
+              <h3 data-i18n="audit.weakHeading">Zayıf Şifreler</h3>
+              <div class="audit-list" id="audit-weak-list"></div>
+            </div>
+            <div class="audit-panel">
+              <h3 data-i18n="audit.totpHeading">2FA (TOTP) Eksik Hesaplar</h3>
+              <div class="audit-list" id="audit-totp-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             TAB 4: SETTINGS (#tab-settings)
+             ================================================================ -->
+        <section class="tab-panel" id="tab-settings">
+          <div class="section-header">
+            <div>
+              <h2 data-i18n="settings.heading">Ayarlar</h2>
+              <p class="section-subtitle" data-i18n="settings.subtitle">Dil, görünüm teması, kasa dosya konumu ve oturum güvenliği tercihleri.</p>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <!-- Language Selector -->
+            <div class="settings-card settings-card-wide">
+              <div class="card-top-row">
+                <div>
+                  <h3 data-i18n="settings.langHeading">Dil / Language</h3>
+                  <p class="field-hint" data-i18n="settings.langHint">Revs Studio ekosistemiyle (Hub, Media, Novel, Clipper, Vault) senkronize dil tercihi.</p>
+                </div>
+                <div class="lang-segmented" id="lang-selector-group" role="group" aria-label="Language">
+                  <button class="lang-btn active" type="button" data-lang-val="auto" data-i18n="settings.langAuto">Otomatik (Sistem)</button>
+                  <button class="lang-btn" type="button" data-lang-val="tr">Türkçe</button>
+                  <button class="lang-btn" type="button" data-lang-val="en">English</button>
+                </div>
+              </div>
+              <p class="field-hint" id="lang-active-status"></p>
+            </div>
+
+            <!-- Appearance & Theme -->
+            <div class="settings-card">
+              <h3 data-i18n="settings.themeHeading">Görünüm &amp; Tema</h3>
+              <p class="field-hint" data-i18n="settings.themeHint">Revs Studio renk paletleri ve arka plan stili.</p>
+              <div class="theme-grid" id="theme-selector-grid">
+                <button class="theme-swatch active" type="button" data-theme-val="purple"><span class="swatch-dot" style="background:#A855F7;"></span><span data-i18n="settings.theme.purple">Neon Mor</span></button>
+                <button class="theme-swatch" type="button" data-theme-val="cyan"><span class="swatch-dot" style="background:#06B6D4;"></span><span data-i18n="settings.theme.cyan">Siber Camgöbeği</span></button>
+                <button class="theme-swatch" type="button" data-theme-val="oled"><span class="swatch-dot" style="background:#F1F5F9;"></span><span data-i18n="settings.theme.oled">Saf OLED</span></button>
+                <button class="theme-swatch" type="button" data-theme-val="emerald"><span class="swatch-dot" style="background:#10B981;"></span><span data-i18n="settings.theme.emerald">Zümrüt</span></button>
+                <button class="theme-swatch" type="button" data-theme-val="crimson"><span class="swatch-dot" style="background:#F43F5E;"></span><span data-i18n="settings.theme.crimson">Kızıl</span></button>
+                <button class="theme-swatch" type="button" data-theme-val="sakura"><span class="swatch-dot" style="background:#EC4899;"></span><span data-i18n="settings.theme.sakura">Sakura</span></button>
+                <button class="theme-swatch" type="button" data-theme-val="blue"><span class="swatch-dot" style="background:#3B82F6;"></span><span data-i18n="settings.theme.blue">Kobalt Mavi</span></button>
+                <button class="theme-swatch" type="button" data-theme-val="amber"><span class="swatch-dot" style="background:#F59E0B;"></span><span data-i18n="settings.theme.amber">Kehribar</span></button>
+              </div>
+              <div class="setting-row-inline">
+                <div>
+                  <label class="field-label" data-i18n="settings.bgLabel">Arka Plan Stili</label>
+                  <p class="field-hint" data-i18n="settings.bgHint">Aurora ışımalı koyu arka plan veya sade düz zemin.</p>
+                </div>
+                <div class="segmented" id="bg-style-group">
+                  <button class="seg-btn active" type="button" data-bg-val="aurora" data-i18n="settings.bgAurora">Aurora</button>
+                  <button class="seg-btn" type="button" data-bg-val="solid" data-i18n="settings.bgSolid">Sade</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Session & Clipboard Security -->
+            <div class="settings-card">
+              <h3 data-i18n="settings.securityHeading">Oturum &amp; Pano Güvenliği</h3>
+              <p class="field-hint" data-i18n="settings.securityHint">Otomatik kilitleme, pano geçmişinden gizleme ve ana şifre yönetimi.</p>
+
+              <div class="setting-row-inline">
+                <div>
+                  <label class="field-label" for="sel-auto-lock" data-i18n="settings.autoLockLabel">Otomatik Kilit Süresi</label>
+                  <p class="field-hint" data-i18n="settings.autoLockHint">Hareketsizlik sonrasında bellek içi anahtar sıfırlanır.</p>
+                </div>
+                <select class="select-input" id="sel-auto-lock" style="width:140px;">
+                  <option value="1">1</option>
+                  <option value="3" selected>3</option>
+                  <option value="5">5</option>
+                  <option value="10">10</option>
+                  <option value="15">15</option>
+                  <option value="30">30</option>
+                  <option value="0">0</option>
+                </select>
+              </div>
+
+              <div class="setting-row-inline">
+                <div>
+                  <label class="field-label" for="chk-lock-minimize" data-i18n="settings.lockMinimizeLabel">Küçültünce Otomatik Kilitle</label>
+                  <p class="field-hint" data-i18n="settings.lockMinimizeHint">Pencere simge durumuna alındığında kasayı anında kilitle.</p>
+                </div>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="chk-lock-minimize" checked>
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+
+              <div class="setting-row-inline">
+                <div>
+                  <label class="field-label" for="sel-clipboard-clear" data-i18n="settings.clipboardLabel">Pano Temizleme Süresi</label>
+                  <p class="field-hint" data-i18n="settings.clipboardHint">Kopyalanan şifre/2FA kodu yalnızca pano değişmediyse temizlenir.</p>
+                </div>
+                <select class="select-input" id="sel-clipboard-clear" style="width:140px;">
+                  <option value="10">10</option>
+                  <option value="20" selected>20</option>
+                  <option value="30">30</option>
+                  <option value="45">45</option>
+                  <option value="60">60</option>
+                </select>
+              </div>
+
+              <div class="setting-row-inline">
+                <button class="btn btn-secondary btn-full" id="btn-open-change-master" type="button" data-i18n="settings.changeMasterBtn">Ana Şifreyi Değiştir</button>
+              </div>
+            </div>
+
+            <!-- Vault Location & Backups -->
+            <div class="settings-card settings-card-wide">
+              <div class="card-top-row">
+                <div>
+                  <h3 data-i18n="settings.vaultLocHeading">Kasa Konumu &amp; Yedekler</h3>
+                  <p class="field-hint" data-i18n="settings.vaultLocHint">Aktif kasa dosyasını doğrulayarak taşıyın, başka bir kasa açın veya dönen şifreli yedeklere ulaşın.</p>
+                </div>
+                <div class="header-actions">
+                  <button class="btn btn-primary btn-sm" id="btn-settings-move-vault" type="button" data-i18n="settings.btnMoveVault">Kasayı Taşı</button>
+                  <button class="btn btn-secondary btn-sm" id="btn-settings-open-other" type="button" data-i18n="settings.btnOpenAnother">Başka Kasa Aç</button>
+                  <button class="btn btn-ghost btn-sm" id="btn-settings-open-backups" type="button" data-i18n="settings.btnOpenBackups">Yedek Klasörünü Aç</button>
+                </div>
+              </div>
+              <div class="modal-grid-2">
+                <div class="field-group">
+                  <label class="field-label" data-i18n="settings.activeVaultPath">Aktif Kasa Dosyası</label>
+                  <div class="path-display-box mono" id="settings-active-vault-path"></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label" data-i18n="settings.backupDirLabel">Şifreli Yedek Klasörü (Son 5 Sürüm)</label>
+                  <div class="path-display-box mono" id="settings-backup-dir-path"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- ======================================================================
+       ENTRY ADD / EDIT MODAL
+       ====================================================================== -->
+  <div class="modal-backdrop" id="entry-modal" hidden>
+    <div class="modal-dialog modal-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="entry-modal-title">
+      <div class="modal-header">
+        <h3 id="entry-modal-title" data-i18n="entry.modalNew">Yeni Hesap Kaydı</h3>
+        <button class="modal-close-btn" id="entry-modal-close" type="button" data-i18n-aria="win.close" aria-label="Kapat">&times;</button>
+      </div>
+      <form id="entry-form" autocomplete="off">
+        <div class="modal-body">
+          <input type="hidden" id="entry-id">
+
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="entry-service" data-i18n="entry.service">Servis / Site Adı *</label>
+              <input type="text" class="text-input" id="entry-service" data-i18n-placeholder="entry.servicePlaceholder" placeholder="Örn: GitHub, Steam, Gmail" required>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="entry-category" data-i18n="entry.category">Kategori</label>
+              <select class="select-input" id="entry-category">
+                <option value="email" data-i18n="cat.email">E-posta</option>
+                <option value="gaming" data-i18n="cat.gaming">Oyun</option>
+                <option value="work" data-i18n="cat.work">İş</option>
+                <option value="finance" data-i18n="cat.finance">Finans</option>
+                <option value="social" data-i18n="cat.social">Sosyal</option>
+                <option value="developer" data-i18n="cat.developer">Geliştirici</option>
+                <option value="other" selected data-i18n="cat.other">Diğer</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="entry-email" data-i18n="entry.email">E-posta Adresi</label>
+              <input type="email" class="text-input" id="entry-email" data-i18n-placeholder="entry.emailPlaceholder" placeholder="ornek@eposta.com">
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="entry-username" data-i18n="entry.username">Kullanıcı Adı</label>
+              <input type="text" class="text-input" id="entry-username" data-i18n-placeholder="entry.usernamePlaceholder" placeholder="kullanici_adi">
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="entry-password" data-i18n="entry.password">Şifre</label>
+            <div class="input-with-btn">
+              <input type="password" class="text-input mono" id="entry-password" data-i18n-placeholder="entry.passwordPlaceholder" placeholder="Hesap şifresi" autocomplete="new-password">
+              <button class="icon-btn" id="btn-entry-toggle-pw" type="button" data-i18n-title="common.showHide" title="Göster / Gizle">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+              <button class="btn btn-secondary btn-sm" id="btn-entry-gen-pw" type="button" data-i18n="entry.generateInline">Üret</button>
+            </div>
+            <div class="strength-meter-wrap">
+              <div class="strength-track"><div class="strength-fill" id="entry-strength-fill"></div></div>
+              <div class="strength-meta">
+                <span id="entry-strength-label"></span>
+                <span id="entry-strength-entropy"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="entry-url" data-i18n="entry.url">Web Adresi (URL)</label>
+              <input type="text" class="text-input" id="entry-url" data-i18n-placeholder="entry.urlPlaceholder" placeholder="https://...">
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="entry-tags" data-i18n="entry.tags">Etiketler (virgülle ayırın)</label>
+              <input type="text" class="text-input" id="entry-tags" data-i18n-placeholder="entry.tagsPlaceholder" placeholder="iş, kişisel, fatura">
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="entry-totp" data-i18n="entry.totp">2FA (TOTP Base32 Gizli Anahtarı — Opsiyonel)</label>
+            <input type="text" class="text-input mono" id="entry-totp" data-i18n-placeholder="entry.totpPlaceholder" placeholder="JBSWY3DPEHPK3PXP veya otpauth://...">
+            <span class="field-hint" id="entry-totp-preview"></span>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="entry-notes" data-i18n="entry.notes">Notlar &amp; Kurtarma Kodları</label>
+            <textarea class="textarea-input" id="entry-notes" data-i18n-placeholder="entry.notesPlaceholder" placeholder="Kurtarma kodları, güvenlik soruları veya ek notlar..."></textarea>
+          </div>
+
+          <div class="field-group">
+            <div class="card-top-row">
+              <label class="field-label" data-i18n="entry.customFields">Özel Alanlar (Anahtar - Değer)</label>
+              <button class="btn btn-ghost btn-xs" id="btn-add-custom-field" type="button" data-i18n="entry.addCustomField">Alan Ekle</button>
+            </div>
+            <div class="custom-fields-list" id="entry-custom-fields-list"></div>
+          </div>
+
+          <div class="card-top-row">
+            <label class="check-card" style="padding:7px 12px;">
+              <input type="checkbox" id="entry-favorite">
+              <span data-i18n="entry.favorite">Favorilere Ekle</span>
+            </label>
+            <span class="field-hint" id="entry-updated-meta"></span>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-danger btn-sm" id="btn-entry-delete" type="button" data-i18n="entry.deleteBtn" hidden>Kaydı Sil</button>
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="btn-entry-cancel" type="button" data-i18n="common.cancel">Vazgeç</button>
+            <button class="btn btn-primary" id="btn-entry-save" type="submit" data-i18n="entry.saveBtn">Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       CHANGE MASTER PASSWORD MODAL
+       ====================================================================== -->
+  <div class="modal-backdrop" id="master-pw-modal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="master-pw-title">
+      <div class="modal-header">
+        <h3 id="master-pw-title" data-i18n="masterPw.title">Ana Şifreyi Değiştir</h3>
+        <button class="modal-close-btn" id="master-pw-close" type="button" data-i18n-aria="win.close" aria-label="Kapat">&times;</button>
+      </div>
+      <form id="master-pw-form" autocomplete="off">
+        <div class="modal-body">
+          <p class="field-hint" data-i18n="masterPw.desc">Kasa yeni rastgele salt ile yeniden şifrelenir ve önceki sürüm yedeklenir.</p>
+          <div class="auth-banner auth-banner-error" id="master-pw-error" hidden></div>
+          <div class="field-group">
+            <label class="field-label" for="mpw-current" data-i18n="masterPw.current">Mevcut Ana Şifre</label>
+            <input type="password" class="text-input" id="mpw-current" required>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="mpw-new" data-i18n="masterPw.new">Yeni Ana Şifre</label>
+            <input type="password" class="text-input" id="mpw-new" required>
+            <div class="strength-meter-wrap">
+              <div class="strength-track"><div class="strength-fill" id="mpw-strength-fill"></div></div>
+              <div class="strength-meta"><span id="mpw-strength-label"></span><span id="mpw-strength-entropy"></span></div>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="mpw-confirm" data-i18n="masterPw.confirm">Yeni Ana Şifre (Tekrar)</label>
+            <input type="password" class="text-input" id="mpw-confirm" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="mpw-cancel" type="button" data-i18n="common.cancel">Vazgeç</button>
+            <button class="btn btn-primary" id="mpw-submit" type="submit" data-i18n="masterPw.submit">Şifreyi Güncelle</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       VAULT PATH MODAL (MOVE VAULT / OPEN ANOTHER VAULT)
+       ====================================================================== -->
+  <div class="modal-backdrop" id="vault-path-modal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="vault-path-modal-title">
+      <div class="modal-header">
+        <h3 id="vault-path-modal-title" data-i18n="pathModal.openTitle">Başka Kasa Aç (.rvlt)</h3>
+        <button class="modal-close-btn" id="vault-path-modal-close" type="button" data-i18n-aria="win.close" aria-label="Kapat">&times;</button>
+      </div>
+      <form id="vault-path-form" autocomplete="off">
+        <div class="modal-body">
+          <p class="field-hint" id="vault-path-modal-desc"></p>
+          <div class="auth-banner auth-banner-error" id="vault-path-error" hidden></div>
+          <div class="field-group">
+            <label class="field-label" for="vault-path-input" data-i18n="pathModal.pathLabel">Hedef Kasa Dosyası (.rvlt)</label>
+            <div class="input-with-btn">
+              <input type="text" class="text-input mono" id="vault-path-input" required>
+              <button class="btn btn-secondary btn-sm" id="btn-path-modal-browse" type="button" data-i18n="auth.browseBtn">Gözat</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="vault-path-cancel" type="button" data-i18n="common.cancel">Vazgeç</button>
+            <button class="btn btn-primary" id="vault-path-submit" type="submit" data-i18n="common.ok">Onayla</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       IN-APP CONFIRM MODAL
+       ====================================================================== -->
+  <div class="modal-backdrop" id="confirm-modal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+      <div class="modal-header">
+        <h3 id="confirm-modal-title" data-i18n="common.confirm">Onay</h3>
+        <button class="modal-close-btn" id="confirm-modal-x" type="button" data-i18n-aria="win.close" aria-label="Kapat">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-modal-message"></p>
+      </div>
+      <div class="modal-footer">
+        <div class="modal-footer-right">
+          <button class="btn btn-ghost" id="confirm-modal-cancel" type="button" data-i18n="common.cancel">Vazgeç</button>
+          <button class="btn btn-danger" id="confirm-modal-ok" type="button" data-i18n="common.ok">Onayla</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

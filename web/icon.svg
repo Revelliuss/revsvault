@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#171226"/>
+      <stop offset="55%" stop-color="#0E0A18"/>
+      <stop offset="100%" stop-color="#07050C"/>
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#C084FC"/>
+      <stop offset="50%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#7E22CE"/>
+    </linearGradient>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0.16"/>
+    </linearGradient>
+    <linearGradient id="sGrad" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#E9D5FF"/>
+      <stop offset="38%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#9333EA"/>
+    </linearGradient>
+    <filter id="neonGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="7" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <radialGradient id="innerAura" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#A855F7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Revs Studio Obsidian Squircle -->
+  <rect x="10" y="10" width="236" height="236" rx="54" ry="54" fill="url(#bgGrad)" stroke="url(#borderGrad)" stroke-width="7"/>
+  <rect x="16" y="16" width="224" height="224" rx="48" ry="48" fill="url(#innerAura)"/>
+
+  <!-- Vault Shield Frame -->
+  <path d="M128 38 L194 64 L194 128 C194 172 164 202 128 218 C92 202 62 172 62 128 L62 64 Z"
+        fill="url(#shieldGrad)" stroke="url(#borderGrad)" stroke-width="5.5" stroke-linejoin="round" opacity="0.92"/>
+
+  <!-- Geometric Linear Vault 'S' Monogram -->
+  <g filter="url(#neonGlow)">
+    <!-- Upper S Ribbon -->
+    <path d="M162 84 H108 C96 84 90 92 90 102 C90 112 97 119 110 122 L144 129"
+          fill="none" stroke="url(#sGrad)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Lower S Ribbon (precision vault gap matching Revs V cut aesthetic) -->
+    <path d="M114 132 L148 139 C160 142 166 149 166 159 C166 170 158 178 146 178 H94"
+          fill="none" stroke="url(#sGrad)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
